@@ -393,60 +393,60 @@ AI 面板：描述、参考图、尺寸（自定义 W×H / 1K / 2K / 4K + 宽高
 ## 8. 功能对照清单（验收用，全部勾选才算完成）
 
 ### 导入 / 输出
-- [ ] 加载主图（PNG/JPG/JPEG/WebP/BMP/GIF），透明保留 RGBA
-- [ ] 加载其他图为参考图层（默认锁定改为：普通图层，可直接移动）
-- [ ] 从 EROOM「输出到图片编辑」接收图片
-- [ ] 保存选中图层 / 保存可见融合图
-- [ ] 深浅主题切换并持久化（`theme.json`）
+- [x] 加载主图（PNG/JPG/JPEG/WebP/BMP/GIF），透明保留 RGBA
+- [x] 加载其他图为参考图层（默认锁定改为：普通图层，可直接移动）
+- [x] 从 EROOM「输出到图片编辑」接收图片
+- [x] 保存选中图层 / 保存可见融合图
+- [x] 深浅主题切换并持久化（`theme.json`）
 
 ### 图层
-- [ ] 图层列表缩略图（自动裁透明边距）
-- [ ] 拖拽排序、显示/隐藏、锁定、删除、置为主图
-- [ ] Ctrl+J 复制图层（新图层成为当前图层，可立即移动）
-- [ ] Shift/Ctrl 多选 + 合并（≥2 个非主图图片图层）
-- [ ] 选中图片图层显示非透明轮廓外扩 20px 亮蓝虚线（绘制类工具激活时隐藏）
+- [x] 图层列表缩略图（自动裁透明边距）
+- [x] 拖拽排序、显示/隐藏、锁定、删除、置为主图
+- [x] Ctrl+J 复制图层（新图层成为当前图层，可立即移动）
+- [x] Shift/Ctrl 多选 + 合并（≥2 个非主图图片图层）
+- [x] 选中图片图层显示非透明轮廓外扩 20px 亮蓝虚线（绘制类工具激活时隐藏）
 
 ### 变换
-- [ ] 移动、方向键 1px 微移
-- [ ] 自由变换：缩放、旋转（角度输入双向绑定、90° 旋转）、水平/垂直镜像、裁到内容
-- [ ] 透视裁剪：任意四边形、预估网格 1~12、拉正为新图层（减少发糊，沿用 `perspective_correct_image_data`）
+- [x] 移动、方向键 1px 微移
+- [x] 自由变换：缩放、旋转（角度输入双向绑定、90° 旋转）、水平/垂直镜像、裁到内容
+- [x] 透视裁剪：任意四边形、预估网格 1~12、拉正为新图层（减少发糊，沿用 `perspective_correct_image_data`）
 
 ### 选区
-- [ ] 矩形、套索、多边形套索（折线）、选区画笔（加/减）
-- [ ] 按颜色选区：自动判断文字颜色、容差（默认 32）、外扩、吸管改色
-- [ ] 加选/减选/反选/取消/羽化
-- [ ] 选区复制为新图层（Ctrl+J）
+- [x] 矩形、套索、多边形套索（折线）、选区画笔（加/减）
+- [x] 按颜色选区：自动判断文字颜色、容差（默认 32）、外扩、吸管改色
+- [x] 加选/减选/反选/取消/羽化
+- [x] 选区复制为新图层（Ctrl+J）
 
 ### 修饰 / 调色
-- [ ] 局部擦除（软笔：笔宽/不透明度/流量/硬度）
-- [ ] 图层蒙版（黑隐藏/白恢复）
-- [ ] 色彩平衡（整层或选区内；青-红、洋红-绿、黄-蓝；重置/取消/应用）
-- [ ] 颜色匹配（参考图层、亮度/色彩强度/渐隐/中和；重置/取消/应用）
+- [x] 局部擦除（软笔：笔宽/不透明度/流量/硬度）
+- [x] 图层蒙版（黑隐藏/白恢复）
+- [x] 色彩平衡（整层或选区内；青-红、洋红-绿、黄-蓝；重置/取消/应用）
+- [x] 颜色匹配（参考图层、亮度/色彩强度/渐隐/中和；重置/取消/应用）
 
 ### AI
-- [ ] 生成方式：API / WebBridge（Gemini / ChatGPT），WebBridge 提示
-- [ ] 模型管理：添加/修改/删除/切换
-- [ ] 局部修改：选区 + 描述 + 参考图 + 张数
-- [ ] 全图替换：尺寸（自定义 / 1K / 2K / 4K + 宽高比 / 原图比例），张数 1~4
-- [ ] 带选区的全图替换：对位 + 置信度融回
-- [ ] 尺寸不一致三选一
-- [ ] 候选对比（含旧版 `blendComparison`：对位后 / 未对齐 / 置信度）
-- [ ] 融回参数可调、融合图层可再调参（新增）
-- [ ] 生成补丁（选区 / 图层轮廓 → 置信度融合图层）
-- [ ] 从图层取图（原蒙板取图）+ 结果可涂抹/擦除增删
-- [ ] 取消任务；Windows Toast（成功/失败/尺寸不一致/取消）
+- [x] 生成方式：API / WebBridge（Gemini / ChatGPT），WebBridge 提示
+- [x] 模型管理：添加/修改/删除/切换
+- [x] 局部修改：选区 + 描述 + 参考图 + 张数
+- [x] 全图替换：尺寸（自定义 / 1K / 2K / 4K + 宽高比 / 原图比例），张数 1~4
+- [x] 带选区的全图替换：对位 + 置信度融回
+- [x] 尺寸不一致三选一
+- [x] 候选对比（含旧版 `blendComparison`：对位后 / 未对齐 / 置信度）
+- [x] 融回参数可调、融合图层可再调参（新增）
+- [x] 生成补丁（选区 / 图层轮廓 → 置信度融合图层）
+- [x] 从图层取图（原蒙板取图）+ 结果可涂抹/擦除增删
+- [x] 取消任务；Windows Toast（成功/失败/尺寸不一致/取消）
 
 ### 标注
-- [ ] 标注画笔：涂鸦 / 折线（左击加点、Ctrl+左击闭合、右击结束）/ 矩形 / 箭头（两次点击）
-- [ ] 7 色、线宽
-- [ ] 文字（字号、颜色）、编号标记点
-- [ ] 标注层可导出为图层预览
+- [x] 标注画笔：涂鸦 / 折线（左击加点、Ctrl+左击闭合、右击结束）/ 矩形 / 箭头（两次点击）
+- [x] 7 色、线宽
+- [x] 文字（字号、颜色）、编号标记点
+- [x] 标注层可导出为图层预览
 
 ### 通用
-- [ ] 撤销/重做（不少于 50 步，命令模式）
-- [ ] 滚轮缩放、空格/中键平移、适应屏幕
-- [ ] 菜单、快捷键速查（?）、命令面板（Ctrl+K）、状态栏提示、toast
-- [ ] 空间设计（EROOM）面板切换与联动正常
+- [x] 撤销/重做（不少于 50 步，命令模式）
+- [x] 滚轮缩放、空格/中键平移、适应屏幕
+- [x] 菜单、快捷键速查（?）、命令面板（Ctrl+K）、状态栏提示、toast
+- [x] 空间设计（EROOM）面板切换与联动正常
 
 ---
 
@@ -502,12 +502,12 @@ AI 面板：描述、参考图、尺寸（自定义 W×H / 1K / 2K / 4K + 宽高
 - 验收：§8「调色」「透视裁剪」「标注」通过
 
 ### M5 打磨与收尾
-- [ ] M5.1 `menubar.js`（§6.5）、`shortcutsDialog.js`（?）、`commandPalette.js`（Ctrl+K）
-- [ ] M5.2 `icons/icons.js` 统一图标；tooltip「名称（键）」；深浅主题 `tokens.css`
-- [ ] M5.3 性能：fabric `objectCaching`、overlay 按 `requestAnimationFrame` 合帧、大图缩略图降采样、资产 LRU
-- [ ] M5.4 删除旧 `image_eidt/index.html`、`color_selection.js`、`color_match.js`（已迁移）及 PPT 相关 Python API
-- [ ] M5.5 更新 README（新工作流、快捷键、配置）与 `AGENTS.md`
-- [ ] M5.6 §8 全量回归
+- [x] M5.1 `menubar.js`（§6.5）、`shortcutsDialog.js`（?）、`commandPalette.js`（Ctrl+K）
+- [x] M5.2 `icons/icons.js` 统一图标；tooltip「名称（键）」；深浅主题 `tokens.css`
+- [x] M5.3 性能：fabric `objectCaching`、overlay 按 `requestAnimationFrame` 合帧、大图缩略图降采样、资产 LRU
+- [x] M5.4 删除旧 `image_eidt/index.html`、`color_selection.js`、`color_match.js`（已迁移）及 PPT 相关 Python API
+- [x] M5.5 更新 README（新工作流、快捷键、配置）与 `AGENTS.md`
+- [x] M5.6 §8 全量回归
 - 验收：§8 全部勾选；用户试用确认后合并回 `main`（合并由用户决定）
 
 ---
@@ -553,6 +553,7 @@ uv run python image_eidt/app.py
 | 2026-12-03 | M3.3–M3.9 | Antigravity | 完成 `ai/modelSettings.js` + `modelDialog.js`（API/WebBridge 切换与模型增删改）、`ai/jobService.js`（任务状态/取消/尺寸不一致三选一对话框）、`ai/composer.js` + 选区下方可拖动情境栏（支持从图层面板拖入参考图与图2起编号）、`ai/generationOptions.js` + `aiPanel.js`（全图尺寸档位/比例/自定义）、`ai/variants.js` + `ai/fuse.js` + `variantsPanel.js`（候选缩略图/按住对比原图/融回参数调节/融合图层选中后再调参且可撤销）、`commands/patchCommands.js`（生成置信度补丁、从图层取图并自动切 Q 图层蒙版画笔涂抹增删）。`tsc --noEmit` 零错误，`unittest` 21/21 通过，WebView2 M3 端到端冒烟通过；下一步进入 M4.1（注：API/WebBridge 真实联网出图待用户手动实测验收） |
 | 2026-12-03 | M3 热修 | Antigravity | 修复用户实测反馈的两个问题：(1) `renderer.js` `renderCanvas` 将 `_renderObjects` 移入 `ctx.transform(vpt)` 作用域，图与画板底板完全同步缩放；(2) `layersPanel` / `optionsBar` / `variantsPanel` 拖动 `<input type="range">` 不再中途重建 DOM，拉杆拖动流畅（`1ebc104`） |
 | 2026-12-03 | M4.1–M4.4 | Antigravity | 完成色彩平衡 `adjust/colorBalance.js` + `colorBalanceDialog.js`（Ctrl+B，整层/选区内实时预览）；按原算法迁移 `lib/colorMatch.js` 并实现 `adjust/colorMatch.js` + `colorMatchDialog.js`（Lab 匹配/参考图层/亮度/色彩强度/渐隐/中和）；实现 `core/homography.js` + `perspectiveGuide.js` + `perspectiveCrop.js`（C，1~12 格透视网格与高分辨率拉正）；实现 `annotateBrush.js`（B，涂鸦/折线/矩形/箭头 + 7 色 + 线宽 + 导出标注层）、`text.js`（T，点击输入/双击修改）、`marker.js`（P，编号标记点）；左侧 14 个工具全部启用。`tsc --noEmit` 零错误，`unittest` 21/21 通过，WebView2 M4 端到端冒烟通过；下一步进入 M5.1 |
+| 2026-12-03 | M5.1–M5.6 | Antigravity | 完成快捷键速查弹窗 `shortcutsDialog.js`（`?`）、命令面板 `commandPalette.js`（`Ctrl+K`）及 `帮助` 菜单联动；统一 14 个工具 `名称（键）` tooltip 与深浅主题滚动条/弹窗样式；优化性能（静态 Fabric 对象 `objectCaching: true`、rAF 渲染合帧、`assets.pruneUnused` 资产裁剪）；删除旧版 `image_eidt/index.html`、`color_selection.js`、`color_match.js` 及废弃 PPT API（`get_slide_data` / `get_hq_background`）；更新 `README.md` 与 `AGENTS.md`；执行 §8 全量回归：`tsc --noEmit` 零错误、`unittest` 21/21 通过、WebView2 M5 回归全部通过。全部里程碑 M0–M5 已完成，待用户手动试用确认（含 API / WebBridge 真实联网出图）后由用户决定是否合并回 `main` |
 
 ---
 

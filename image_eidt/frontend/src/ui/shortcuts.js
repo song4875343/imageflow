@@ -21,12 +21,20 @@ import {
   saveImage,
 } from './actions.js';
 import {
+  closeCommandPalette,
+  openCommandPalette,
+} from './commandPalette.js';
+import {
   closeColorBalanceDialog,
   openColorBalanceDialog,
 } from './dialogs/colorBalanceDialog.js';
 import { closeColorMatchDialog } from './dialogs/colorMatchDialog.js';
 import { closeModelDialog } from './dialogs/modelDialog.js';
 import { closeSaveDialog } from './dialogs/saveDialog.js';
+import {
+  closeShortcutsDialog,
+  openShortcutsDialog,
+} from './dialogs/shortcutsDialog.js';
 import { showToast } from './toast.js';
 
 /**
@@ -50,6 +58,29 @@ export const TOOL_LIST = [
   { id: 'marker', group: 'annotate', label: '标记点', key: 'P', icon: 'marker', hint: '点击放置编号标记' },
   { id: 'hand', group: 'view', label: '抓手', key: 'H', icon: 'hand', hint: '拖动平移' },
   { id: 'zoom', group: 'view', label: '缩放', key: 'Z', icon: 'zoom', hint: '点击放大 · Alt 缩小 · 滚轮缩放' },
+];
+
+/** @type {Array<{label: string, key: string}>} */
+export const GLOBAL_SHORTCUTS = [
+  { label: '打开主图', key: 'Ctrl+O' },
+  { label: '加载其他图层', key: 'Ctrl+Shift+O' },
+  { label: '保存选中图层', key: 'Ctrl+S' },
+  { label: '保存可见融合图', key: 'Ctrl+Shift+S' },
+  { label: '撤销 / 重做', key: 'Ctrl+Z / Ctrl+Shift+Z' },
+  { label: '复制选区 / 复制图层', key: 'Ctrl+J' },
+  { label: '合并选中图层', key: 'Ctrl+E' },
+  { label: '自由变换', key: 'Ctrl+T' },
+  { label: '色彩平衡', key: 'Ctrl+B' },
+  { label: '全选 / 取消选区 / 反选', key: 'Ctrl+A / Ctrl+D / Ctrl+Shift+I' },
+  { label: '擦除选区 / 删除图层', key: 'Delete' },
+  { label: '提交 AI 生成', key: 'Ctrl+Enter' },
+  { label: '适应屏幕 / 100%', key: 'Ctrl+0 / Ctrl+1' },
+  { label: '调小 / 调大画笔笔宽', key: '[ / ]' },
+  { label: '套索 ↔ 多边形套索', key: 'Shift+L' },
+  { label: '蒙版画笔切换黑/白', key: 'X' },
+  { label: '隐藏 / 显示右侧面板', key: 'Tab' },
+  { label: '命令面板', key: 'Ctrl+K' },
+  { label: '快捷键速查', key: '?' },
 ];
 
 /**
@@ -122,9 +153,17 @@ export function initShortcuts(hooks) {
       closeModelDialog();
       closeColorBalanceDialog();
       closeColorMatchDialog();
+      closeShortcutsDialog();
+      closeCommandPalette();
       if (!editing) {
         toolManager.handleEscape();
       }
+      return;
+    }
+
+    if (ctrl && keyLower === 'k') {
+      e.preventDefault();
+      openCommandPalette(hooks);
       return;
     }
 
@@ -250,7 +289,8 @@ export function initShortcuts(hooks) {
     }
 
     if (e.key === '?') {
-      showToast('V 移动 · M 选框 · L 套索 · W 颜色选区 · E 橡皮 · Q 蒙版 · Ctrl+T 变换 · Ctrl+J 复制 · Ctrl+E 合并', 'info');
+      e.preventDefault();
+      openShortcutsDialog();
       return;
     }
 

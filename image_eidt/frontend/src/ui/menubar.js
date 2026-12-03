@@ -38,9 +38,11 @@ import {
   toggleLayerOutlineAction,
   toggleLayerVisibilityAction,
 } from './actions.js';
+import { openCommandPalette } from './commandPalette.js';
 import { openColorBalanceDialog } from './dialogs/colorBalanceDialog.js';
 import { openColorMatchDialog } from './dialogs/colorMatchDialog.js';
 import { openModelDialog } from './dialogs/modelDialog.js';
+import { openShortcutsDialog } from './dialogs/shortcutsDialog.js';
 import { toggleTheme } from './theme.js';
 import { showToast } from './toast.js';
 
@@ -193,11 +195,16 @@ function buildMenuDefs(hooks) {
     {
       title: '帮助',
       items: [
+        { label: '命令面板…', shortcut: 'Ctrl+K', action: () => openCommandPalette(hooks) },
+        { label: '快捷键速查', shortcut: '?', action: () => openShortcutsDialog() },
+        { label: '', divider: true },
         {
-          label: '快捷键速查',
-          shortcut: '?',
+          label: '使用说明',
           action: () =>
-            showToast('V 移动 · M 选框 · L 套索 · W 颜色选区 · E 橡皮 · Q 蒙版 · Ctrl+T 变换 · Ctrl+J 复制 · Ctrl+E 合并', 'info'),
+            showToast(
+              '局部修改：选区(M/L/W) → 情境栏输入描述 → Ctrl+Enter → 候选区调融回并应用。按 Ctrl+K 可搜索全部功能。',
+              'info'
+            ),
         },
       ],
     },

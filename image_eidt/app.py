@@ -106,11 +106,17 @@ class ImageEditorAPI:
         self.image = Image.open(path).convert("RGBA")
         self.image_path = path
         stored = self._image_store.put(self.image)
-        payload = json.loads(self.get_slide_data())
-        payload["assetId"] = stored["assetId"]
-        payload["name"] = path.name
-        payload["path"] = str(path)
-        return json.dumps(payload, ensure_ascii=False)
+        return json.dumps(
+            {
+                "width": self.image.width,
+                "height": self.image.height,
+                "bg_image": _data_url(self.image),
+                "assetId": stored["assetId"],
+                "name": path.name,
+                "path": str(path),
+            },
+            ensure_ascii=False,
+        )
 
     def load_other_image(self):
         """Pick a secondary image and return it as a data URL for the preview bar."""
@@ -149,10 +155,16 @@ class ImageEditorAPI:
             self.image = image
             self.image_path = None
             stored = self._image_store.put(image)
-            payload = json.loads(self.get_slide_data())
-            payload["assetId"] = stored["assetId"]
-            payload["name"] = "空间设计输出"
-            return json.dumps(payload, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "width": image.width,
+                    "height": image.height,
+                    "bg_image": _data_url(image),
+                    "assetId": stored["assetId"],
+                    "name": "空间设计输出",
+                },
+                ensure_ascii=False,
+            )
         except Exception as exc:
             return json.dumps({"error": str(exc)}, ensure_ascii=False)
 
@@ -463,26 +475,6 @@ class ImageEditorAPI:
             return json.dumps({"success": True})
         except Exception as exc:
             return json.dumps({"error": str(exc)}, ensure_ascii=False)
-
-    def get_slide_data(self):
-        # A transparent placeholder lets the canvas and thumbnail use the
-        # active theme background instead of baking in a dark rectangle.
-        image = self.image or Image.new("RGBA", (960, 640), (0, 0, 0, 0))
-        return json.dumps(
-            {
-                "width": image.width,
-                "height": image.height,
-                "bg_image": _data_url(image),
-                "masks": [],
-                "advanced_masks": [],
-                "texts": [],
-                "page_info": {"current": 1, "total": 1},
-            }
-        )
-
-    def get_hq_background(self, page_index=None):
-        payload = json.loads(self.get_slide_data())
-        return json.dumps({"bg_image": payload["bg_image"]})
 
     def get_image_models(self):
         try:

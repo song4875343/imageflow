@@ -102,6 +102,21 @@ export const assets = {
     assetMap.delete(id);
   },
 
+  /**
+   * LRU prune unreferenced frontend assets when cache exceeds maxItems (M5.3).
+   * @param {Set<string>} keepIds
+   * @param {number} [maxItems]
+   */
+  pruneUnused(keepIds, maxItems = 96) {
+    if (assetMap.size <= maxItems) return;
+    for (const key of assetMap.keys()) {
+      if (assetMap.size <= maxItems) break;
+      if (!keepIds.has(key)) {
+        assetMap.delete(key);
+      }
+    }
+  },
+
   clear() {
     assetMap.clear();
   },

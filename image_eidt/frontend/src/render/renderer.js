@@ -29,6 +29,9 @@ const previewCanvases = new Map();
 /** @type {CanvasPattern|null} */
 let checkerPattern = null;
 
+/** Coalesce multiple render requests per animation frame (M5.3). */
+let renderQueued = false;
+
 /**
  * @typedef RendererPointerCallbacks
  * @property {(e: import('../types.js').ToolPointerEvent) => void} onPointerDown
@@ -67,8 +70,9 @@ function getCheckerPattern(ctx) {
  * @param {any} obj
  * @param {import('../types.js').Layer} layer
  * @param {import('../types.js').LayerTransform} [transformOverride]
+ * @param {boolean} [isLivePreview]
  */
-function applyLayerProps(obj, layer, transformOverride) {
+function applyLayerProps(obj, layer, transformOverride, isLivePreview = false) {
   const t = transformOverride || layer.transform;
   obj.set({
     left: t.x,
@@ -86,7 +90,7 @@ function applyLayerProps(obj, layer, transformOverride) {
     evented: false,
     hasControls: false,
     hasBorders: false,
-    objectCaching: false,
+    objectCaching: !isLivePreview,
   });
   obj.setCoords();
 }
@@ -110,6 +114,7 @@ function createFabricObjectForLayer(layer) {
       : asset.image;
   }
 
+  const isLivePreview = Boolean(preview);
   const imgObj = new fabric.Image(element, {
     left: layer.transform.x,
     top: layer.transform.y,
@@ -119,9 +124,9 @@ function createFabricObjectForLayer(layer) {
     evented: false,
     hasControls: false,
     hasBorders: false,
-    objectCaching: false,
+    objectCaching: !isLivePreview,
   });
-  applyLayerProps(imgObj, layer);
+  applyLayerProps(imgObj, layer, undefined, isLivePreview);
   return imgObj;
 }
 
@@ -543,10 +548,16 @@ export const renderer = {
   },
 
   requestRender() {
-    if (fabricCanvas) fabricCanvas.requestRenderAll();
+    if (!fabricCanvas || renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(() => {
+      renderQueued = false;
+      fabricCanvas?.renderAll();
+    });
   },
 
   renderNow() {
+    renderQueued = false;
     if (fabricCanvas) fabricCanvas.renderAll();
   },
 };
