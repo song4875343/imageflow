@@ -3,9 +3,16 @@
 import { callPyApi, hasPyApi } from '../bridge/pyapi.js';
 import { renderer } from '../render/renderer.js';
 import { appStore } from '../state/store.js';
+import { ColorSelectTool } from '../tools/colorSelect.js';
+import { EraserTool } from '../tools/eraser.js';
 import { HandTool } from '../tools/hand.js';
+import { LassoTool } from '../tools/lasso.js';
+import { LayerMaskBrushTool } from '../tools/layerMaskBrush.js';
+import { MarqueeTool } from '../tools/marquee.js';
 import { MoveTool } from '../tools/move.js';
+import { SelectBrushTool } from '../tools/selectBrush.js';
 import { toolManager } from '../tools/toolManager.js';
+import { TransformTool } from '../tools/transform.js';
 import { ZoomTool } from '../tools/zoom.js';
 import { openMainImage, openMainImageFromDataUrl } from './actions.js';
 import { initMenubar } from './menubar.js';
@@ -187,6 +194,13 @@ function bindRoomspaceBridge() {
 
 function registerCoreTools() {
   toolManager.register(new MoveTool());
+  toolManager.register(new TransformTool());
+  toolManager.register(new MarqueeTool());
+  toolManager.register(new LassoTool());
+  toolManager.register(new SelectBrushTool());
+  toolManager.register(new ColorSelectTool());
+  toolManager.register(new EraserTool());
+  toolManager.register(new LayerMaskBrushTool());
   toolManager.register(new HandTool());
   toolManager.register(new ZoomTool());
 }
@@ -205,6 +219,7 @@ export async function initShell() {
       onPointerDown: (e) => toolManager.handlePointerDown(e),
       onPointerMove: (e) => toolManager.handlePointerMove(e),
       onPointerUp: (e) => toolManager.handlePointerUp(e),
+      onDoubleClick: (e) => toolManager.handleDoubleClick(e),
     });
   }
 

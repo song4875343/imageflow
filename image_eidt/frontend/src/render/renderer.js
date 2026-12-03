@@ -2,7 +2,11 @@
 
 import { assets } from '../core/assets.js';
 import { doc, documentStore } from '../core/document.js';
+import { composeImageWithMask } from '../core/raster.js';
 import { appStore } from '../state/store.js';
+import { drawToolOverlays, initToolOverlay } from './overlays/brushCursor.js';
+import { drawLayerOutlines } from './overlays/layerOutline.js';
+import { drawSelectionAnts, initSelectionAnts } from './overlays/selectionAnts.js';
 import { viewport } from './viewport.js';
 
 /** @type {any} */
@@ -16,8 +20,11 @@ let emptyEl = null;
 /** @type {ResizeObserver|null} */
 let resizeObserver = null;
 
-/** @type {Map<string, {obj: any, assetId: string|null}>} */
+/** @type {Map<string, {obj: any, renderKey: string}>} */
 const layerObjects = new Map();
+
+/** @type {Map<string, HTMLCanvasElement>} */
+const previewCanvases = new Map();
 
 /** @type {CanvasPattern|null} */
 let checkerPattern = null;
@@ -27,6 +34,7 @@ let checkerPattern = null;
  * @property {(e: import('../types.js').ToolPointerEvent) => void} onPointerDown
  * @property {(e: import('../types.js').ToolPointerEvent) => void} onPointerMove
  * @property {(e: import('../types.js').ToolPointerEvent) => void} onPointerUp
+ * @property {(e: import('../types.js').ToolPointerEvent) => void} [onDoubleClick]
  */
 
 /** @type {RendererPointerCallbacks|null} */
@@ -36,7 +44,6 @@ let callbacks = null;
 const middlePan = { active: false, lastX: 0, lastY: 0 };
 
 /**
- * Build a crisp 16x16 checkerboard pattern for transparent canvas backing.
  * @param {CanvasRenderingContext2D} ctx
  * @returns {CanvasPattern|null}
  */
@@ -57,7 +64,6 @@ function getCheckerPattern(ctx) {
 }
 
 /**
- * Apply a Layer's transform & display attributes to its Fabric object.
  * @param {any} obj
  * @param {import('../types.js').Layer} layer
  * @param {import('../types.js').LayerTransform} [transformOverride]
@@ -80,21 +86,31 @@ function applyLayerProps(obj, layer, transformOverride) {
     evented: false,
     hasControls: false,
     hasBorders: false,
-    objectCaching: true,
+    objectCaching: false,
   });
   obj.setCoords();
 }
 
 /**
- * Create a Fabric object for a layer.
  * @param {import('../types.js').Layer} layer
  * @returns {any|null}
  */
 function createFabricObjectForLayer(layer) {
-  if (!layer.assetId) return null;
-  const asset = assets.get(layer.assetId);
-  if (!asset) return null;
-  const imgObj = new fabric.Image(asset.image, {
+  const preview = previewCanvases.get(layer.id);
+  /** @type {HTMLImageElement|HTMLCanvasElement|null} */
+  let element = preview || null;
+
+  if (!element) {
+    if (!layer.assetId) return null;
+    const asset = assets.get(layer.assetId);
+    if (!asset) return null;
+    const maskAsset = layer.maskAssetId ? assets.get(layer.maskAssetId) : null;
+    element = maskAsset
+      ? composeImageWithMask(asset.image, maskAsset.image)
+      : asset.image;
+  }
+
+  const imgObj = new fabric.Image(element, {
     left: layer.transform.x,
     top: layer.transform.y,
     originX: 'left',
@@ -103,7 +119,7 @@ function createFabricObjectForLayer(layer) {
     evented: false,
     hasControls: false,
     hasBorders: false,
-    objectCaching: true,
+    objectCaching: false,
   });
   applyLayerProps(imgObj, layer);
   return imgObj;
@@ -133,6 +149,7 @@ function syncDocumentToFabric() {
   if (!hasDoc) {
     fabricCanvas.clear();
     layerObjects.clear();
+    previewCanvases.clear();
     fabricCanvas.setBackgroundColor(getCanvasBgColor(), () => {
       fabricCanvas.requestRenderAll();
     });
@@ -144,18 +161,23 @@ function syncDocumentToFabric() {
     if (!liveIds.has(id)) {
       fabricCanvas.remove(entry.obj);
       layerObjects.delete(id);
+      previewCanvases.delete(id);
     }
   }
 
   /** @type {any[]} */
   const orderedObjects = [];
   for (const layer of state.layers) {
+    const hasPreview = previewCanvases.has(layer.id);
+    const renderKey = hasPreview
+      ? `preview:${layer.id}`
+      : `${layer.assetId || ''}:${layer.maskAssetId || ''}`;
     let entry = layerObjects.get(layer.id);
-    if (!entry || entry.assetId !== layer.assetId) {
+    if (!entry || entry.renderKey !== renderKey) {
       if (entry) fabricCanvas.remove(entry.obj);
       const obj = createFabricObjectForLayer(layer);
       if (obj) {
-        entry = { obj, assetId: layer.assetId };
+        entry = { obj, renderKey };
         layerObjects.set(layer.id, entry);
         fabricCanvas.add(obj);
       } else {
@@ -176,15 +198,8 @@ function syncDocumentToFabric() {
   fabricCanvas.requestRenderAll();
 }
 
-/**
- * Draw document checkerboard backing before objects, and active layer guide after objects.
- */
 function attachCanvasOverlays() {
   if (!fabricCanvas) return;
-
-  fabricCanvas.on('before:render', () => {
-    // nothing needed here; draw artboard in background via after-clear hook below
-  });
 
   const origRenderAll = fabricCanvas.renderCanvas.bind(fabricCanvas);
   fabricCanvas.renderCanvas = function patchedRenderCanvas(
@@ -198,20 +213,20 @@ function attachCanvasOverlays() {
       return;
     }
 
-    // Let Fabric clear & draw background, then draw artboard backdrop & clip objects cleanly
     this.clearContext(ctx);
     ctx.fillStyle = getCanvasBgColor();
     ctx.fillRect(0, 0, this.width, this.height);
 
     const vpt = this.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
     ctx.save();
     ctx.transform(vpt[0], vpt[1], vpt[2], vpt[3], vpt[4], vpt[5]);
 
-    // Subtle drop shadow + checkerboard backing for document bounds
+    // Artboard shadow + checkerboard backing
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-    ctx.shadowBlur = 14 / Math.max(0.1, vpt[0]);
-    ctx.shadowOffsetY = 2 / Math.max(0.1, vpt[0]);
+    ctx.shadowBlur = 14 / Math.max(0.1, zoom);
+    ctx.shadowOffsetY = 2 / Math.max(0.1, zoom);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, state.width, state.height);
     ctx.restore();
@@ -223,45 +238,34 @@ function attachCanvasOverlays() {
       ctx.fillRect(0, 0, state.width, state.height);
       ctx.restore();
     }
-
     ctx.restore();
 
-    // Render all Fabric layer objects
+    // Render layer objects
     this._renderObjects(ctx, objects);
 
-    // Draw artboard frame & active layer indicator in screen crispness
+    // Render artboard border + overlays in document space
     ctx.save();
     ctx.transform(vpt[0], vpt[1], vpt[2], vpt[3], vpt[4], vpt[5]);
-    const invZoom = 1 / Math.max(0.05, vpt[0]);
+    const invZoom = 1 / Math.max(0.05, zoom);
 
     ctx.strokeStyle = 'rgba(128, 128, 128, 0.45)';
     ctx.lineWidth = invZoom;
     ctx.strokeRect(0, 0, state.width, state.height);
 
-    // Subtle active layer guide when move tool is active and layer is unlocked/non-main
-    const activeLayer = doc.getActiveLayer();
-    if (
-      activeLayer &&
-      activeLayer.visible &&
-      activeLayer.id !== state.mainLayerId &&
-      appStore.getState().activeToolId === 'move'
-    ) {
-      const bounds = renderer.getLayerBounds(activeLayer.id);
-      if (bounds) {
-        ctx.strokeStyle = '#3b82f6';
-        ctx.lineWidth = 1.5 * invZoom;
-        ctx.setLineDash([6 * invZoom, 4 * invZoom]);
-        ctx.strokeRect(bounds.x, bounds.y, bounds.w, bounds.h);
-        ctx.setLineDash([]);
-      }
-    }
+    // 1. Selected layer 20px non-transparent contours (hidden during drawing/transform tools)
+    drawLayerOutlines(ctx, zoom);
+
+    // 2. Global selection marching ants
+    drawSelectionAnts(ctx, zoom);
+
+    // 3. Active tool interactive overlays (marquee, lasso, transform handles, brush cursor)
+    drawToolOverlays(ctx, zoom);
 
     ctx.restore();
   };
 }
 
 /**
- * Convert a DOM Mouse/Pointer event to a ToolPointerEvent in both screen and doc space.
  * @param {MouseEvent|PointerEvent} ev
  * @returns {import('../types.js').ToolPointerEvent}
  */
@@ -285,6 +289,10 @@ function toToolPointerEvent(ev) {
 
 function bindStageInteractions() {
   if (!stageEl) return;
+
+  stageEl.addEventListener('contextmenu', (ev) => {
+    if (doc.hasDocument()) ev.preventDefault();
+  });
 
   stageEl.addEventListener(
     'wheel',
@@ -311,9 +319,10 @@ function bindStageInteractions() {
       renderer.setCursor('grabbing');
       return;
     }
-    if (ev.button !== 0) return;
-    stageEl?.setPointerCapture(ev.pointerId);
-    callbacks?.onPointerDown(toToolPointerEvent(ev));
+    if (ev.button === 0 || ev.button === 2) {
+      if (ev.button === 0) stageEl?.setPointerCapture(ev.pointerId);
+      callbacks?.onPointerDown(toToolPointerEvent(ev));
+    }
   });
 
   stageEl.addEventListener('pointermove', (ev) => {
@@ -348,11 +357,15 @@ function bindStageInteractions() {
 
   stageEl.addEventListener('pointerup', endPointer);
   stageEl.addEventListener('pointercancel', endPointer);
+
+  stageEl.addEventListener('dblclick', (ev) => {
+    if (!doc.hasDocument()) return;
+    callbacks?.onDoubleClick?.(toToolPointerEvent(ev));
+  });
 }
 
 export const renderer = {
   /**
-   * Initialize the Fabric canvas inside the stage element.
    * @param {HTMLElement} stage
    * @param {HTMLCanvasElement} canvas
    * @param {RendererPointerCallbacks} pointerCallbacks
@@ -378,6 +391,8 @@ export const renderer = {
     });
 
     attachCanvasOverlays();
+    initSelectionAnts(() => this.requestRender());
+    initToolOverlay(() => this.requestRender());
     viewport.setStageSize(w, h);
 
     resizeObserver = new ResizeObserver((entries) => {
@@ -404,14 +419,7 @@ export const renderer = {
     );
 
     appStore.subscribe(
-      (s) => s.theme,
-      () => {
-        if (fabricCanvas) fabricCanvas.requestRenderAll();
-      }
-    );
-
-    appStore.subscribe(
-      (s) => s.activeToolId,
+      (s) => `${s.theme}:${s.activeToolId}:${s.showLayerOutline}`,
       () => {
         if (fabricCanvas) fabricCanvas.requestRenderAll();
       }
@@ -422,7 +430,7 @@ export const renderer = {
   },
 
   /**
-   * Temporarily override a layer's rendered transform during interactive dragging.
+   * Temporarily override a layer's rendered transform during interactive dragging/transform.
    * @param {string} layerId
    * @param {import('../types.js').LayerTransform} transform
    */
@@ -432,6 +440,20 @@ export const renderer = {
     if (!entry || !layer || !fabricCanvas) return;
     applyLayerProps(entry.obj, layer, transform);
     fabricCanvas.requestRenderAll();
+  },
+
+  /**
+   * Temporarily bind a live offscreen canvas to a layer for smooth 60fps brush/mask painting.
+   * @param {string} layerId
+   * @param {HTMLCanvasElement|null} previewCanvas
+   */
+  setLayerPreviewCanvas(layerId, previewCanvas) {
+    if (previewCanvas) {
+      previewCanvases.set(layerId, previewCanvas);
+    } else {
+      previewCanvases.delete(layerId);
+    }
+    syncDocumentToFabric();
   },
 
   /**
@@ -496,10 +518,7 @@ export const renderer = {
     return null;
   },
 
-  /**
-   * Set the cursor over the canvas stage.
-   * @param {string} cursor
-   */
+  /** @param {string} cursor */
   setCursor(cursor) {
     if (stageEl) stageEl.style.cursor = cursor;
     if (fabricCanvas) {

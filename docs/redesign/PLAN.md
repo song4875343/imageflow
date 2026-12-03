@@ -473,13 +473,13 @@ AI 面板：描述、参考图、尺寸（自定义 W×H / 1K / 2K / 4K + 宽高
 - 验收：能打开图片、加载多图、移动、缩放平移、调整顺序、撤销重做、保存
 
 ### M2 PS 基础
-- [ ] M2.1 `core/selection.js` + `render/overlays/selectionAnts.js`（蚂蚁线）
-- [ ] M2.2 `marquee`、`lasso`（含多边形）、`selectBrush`
-- [ ] M2.3 `lib/colorSelection.js`（由旧 `color_selection.js` 改为 ES 模块，算法不变）+ `colorSelect` 工具
-- [ ] M2.4 选区命令：全选/取消/反选/羽化/扩展收缩、Ctrl+J 复制选区、Delete 擦除选区
-- [ ] M2.5 `core/brushEngine.js` + `eraser` + `layerMaskBrush`
-- [ ] M2.6 `transform`（缩放/旋转/镜像/角度/90°/裁到内容）
-- [ ] M2.7 复制图层、多选合并、图层轮廓 overlay
+- [x] M2.1 `core/selection.js` + `render/overlays/selectionAnts.js`（蚂蚁线）
+- [x] M2.2 `marquee`、`lasso`（含多边形）、`selectBrush`
+- [x] M2.3 `lib/colorSelection.js`（由旧 `color_selection.js` 改为 ES 模块，算法不变）+ `colorSelect` 工具
+- [x] M2.4 选区命令：全选/取消/反选/羽化/扩展收缩、Ctrl+J 复制选区、Delete 擦除选区
+- [x] M2.5 `core/brushEngine.js` + `eraser` + `layerMaskBrush`
+- [x] M2.6 `transform`（缩放/旋转/镜像/角度/90°/裁到内容）
+- [x] M2.7 复制图层、多选合并、图层轮廓 overlay
 - 验收：§8「图层」「变换（除透视）」「选区」「修饰」全部通过
 
 ### M3 AI 主线
@@ -547,6 +547,8 @@ uv run python image_eidt/app.py
 | 2026-12-03 | M0.5 | Antigravity | `tsc -p image_eidt/frontend/jsconfig.json --noEmit` 零错误；`unittest` 15/15 通过；M0 阶段全部完成，下一步进入 M1.1 |
 | 2026-12-03 | M1.1–M1.4 | Antigravity | 完成文档模型 `core/document.js`、`layer.js`、`assets.js`、`raster.js`（自动裁透明边距缩略图）、`export.js`；命令式撤销重做 `core/history.js`（100 步、同步命令同 tick 入栈）与 `commands/layerCommands.js`；单向数据流 `render/viewport.js` + `render/renderer.js`（仅此处接触 fabric，滚轮不丢选中，棋盘格透明底）；`ToolManager` + `move`（拖动/微移/对齐/自动选择）/ `hand`（空格临时抓手+中键平移）/ `zoom` |
 | 2026-12-03 | M1.5–M1.7 | Antigravity | 新增线程安全 LRU `image_eidt/api/image_store.py` 与 `asset_put`/`asset_get`/`asset_drop` API 及单测 `tests/test_image_store.py`；接入打开主图/加载其他图/保存选中图层与可见融合图/`saveDialog.js`/EROOM 导入；完成下拉菜单、选项栏、图层面板（缩略图/拖拽排序/👁🔒⭐/不透明度）与快捷键分发。`tsc --noEmit` 零错误，`unittest` 19/19 通过，WebView2 端到端冒烟通过；下一步进入 M2.1 |
+| 2026-12-03 | M2.1–M2.4 | Antigravity | 完成全局唯一像素选区 `core/selection.js`、Marching Squares 蚂蚁线 `render/overlays/selectionAnts.js` 与工具交互层 `render/overlays/brushCursor.js`；实现 `marquee`（M）、`lasso`（L / Shift+L 切换自由/多边形）、`selectBrush`（Shift+M）；按原算法迁移 `lib/colorSelection.js` 并实现 `colorSelect`（W，含自动检测文字颜色）；完成 `commands/selectionCommands.js`（全选/取消/反选/羽化/扩缩/图层透明度建选区/Ctrl+J 复制选区/Delete 擦除选区）并接入统一 Esc 清除选区逻辑 |
+| 2026-12-03 | M2.5–M2.7 | Antigravity | 实现软笔引擎 `core/brushEngine.js`、`eraser`（E，选区内裁剪擦透明）与 `layerMaskBrush`（Q，X 切换黑白隐藏/恢复，默认 30%/30%/30%）；`renderer.js` 与 `export.js` 接入 `maskAssetId` 与实时画笔预览；实现自由变换 `transform`（Ctrl+T，8 手柄缩放+Shift 等比+旋转手柄+X/Y/W/H/角度双向绑定+镜像/90°/裁到内容）；完成复制图层、多选合并（Ctrl+E）与 20px 非透明亮蓝虚线轮廓 `render/overlays/layerOutline.js`（绘制/变换时自动隐藏）。`tsc --noEmit` 零错误，`unittest` 19/19 通过，WebView2 M2 端到端冒烟全部通过；下一步进入 M3.1 |
 
 ---
 

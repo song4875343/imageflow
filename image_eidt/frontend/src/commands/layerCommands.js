@@ -2,7 +2,14 @@
 
 import { assets } from '../core/assets.js';
 import { doc } from '../core/document.js';
-import { cloneLayer, cloneTransform } from '../core/layer.js';
+import { drawLayerOnContext } from '../core/export.js';
+import {
+  cloneLayer,
+  cloneTransform,
+  createLayer,
+  nextLayerId,
+} from '../core/layer.js';
+import { computeOpaqueBounds } from '../core/raster.js';
 
 /**
  * Add a layer at the given z-index (default: top).
@@ -211,6 +218,229 @@ export function setLayerOpacityCommand(layerId, beforeOpacity, afterOpacity) {
     },
     undo() {
       doc.updateLayer(layerId, { opacity: beforeOpacity });
+    },
+  };
+}
+
+/**
+ * Replace a layer's raster asset (and optionally transform) atomically.
+ * @param {string} layerId
+ * @param {string|null} beforeAssetId
+ * @param {string|null} afterAssetId
+ * @param {string} [label]
+ * @param {{before: import('../types.js').LayerTransform, after: import('../types.js').LayerTransform}} [transformPair]
+ * @returns {import('../types.js').Command|null}
+ */
+export function replaceLayerAssetCommand(
+  layerId,
+  beforeAssetId,
+  afterAssetId,
+  label,
+  transformPair
+) {
+  const layer = doc.getLayer(layerId);
+  if (!layer) return null;
+  const beforeT = transformPair ? cloneTransform(transformPair.before) : null;
+  const afterT = transformPair ? cloneTransform(transformPair.after) : null;
+  return {
+    label: label || `修改像素「${layer.name}」`,
+    do() {
+      doc.updateLayer(layerId, {
+        assetId: afterAssetId,
+        ...(afterT ? { transform: cloneTransform(afterT) } : {}),
+      });
+    },
+    undo() {
+      doc.updateLayer(layerId, {
+        assetId: beforeAssetId,
+        ...(beforeT ? { transform: cloneTransform(beforeT) } : {}),
+      });
+    },
+  };
+}
+
+/**
+ * Replace a layer's mask asset atomically.
+ * @param {string} layerId
+ * @param {string|null} beforeMaskId
+ * @param {string|null} afterMaskId
+ * @param {string} [label]
+ * @returns {import('../types.js').Command|null}
+ */
+export function replaceLayerMaskCommand(
+  layerId,
+  beforeMaskId,
+  afterMaskId,
+  label
+) {
+  const layer = doc.getLayer(layerId);
+  if (!layer) return null;
+  return {
+    label: label || `编辑图层蒙版「${layer.name}」`,
+    do() {
+      doc.updateLayer(layerId, { maskAssetId: afterMaskId });
+    },
+    undo() {
+      doc.updateLayer(layerId, { maskAssetId: beforeMaskId });
+    },
+  };
+}
+
+/**
+ * Duplicate a layer as an unlocked copy directly above it (Ctrl+J when no selection).
+ * @param {string} layerId
+ * @returns {import('../types.js').Command|null}
+ */
+export function duplicateLayerCommand(layerId) {
+  const source = doc.getLayer(layerId);
+  const idx = doc.getLayerIndex(layerId);
+  if (!source || idx === -1) return null;
+  const copy = cloneLayer(source);
+  copy.id = nextLayerId();
+  copy.name = `${source.name} 副本`;
+  copy.locked = false;
+  copy.visible = true;
+  return addLayerCommand(copy, idx + 1);
+}
+
+/**
+ * Crop a layer's raster asset to its non-transparent opaque bounds (updating x/y so visual position stays fixed).
+ * @param {string} layerId
+ * @returns {Promise<import('../types.js').Command|null>}
+ */
+export async function buildCropLayerToContentCommand(layerId) {
+  const layer = doc.getLayer(layerId);
+  if (!layer || !layer.assetId) return null;
+  const asset = assets.get(layer.assetId);
+  if (!asset) return null;
+
+  const bounds = computeOpaqueBounds(asset.image, 1);
+  if (
+    bounds.w <= 0 ||
+    bounds.h <= 0 ||
+    (bounds.x === 0 &&
+      bounds.y === 0 &&
+      bounds.w === asset.width &&
+      bounds.h === asset.height)
+  ) {
+    return null;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = bounds.w;
+  canvas.height = bounds.h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.drawImage(
+    asset.image,
+    bounds.x,
+    bounds.y,
+    bounds.w,
+    bounds.h,
+    0,
+    0,
+    bounds.w,
+    bounds.h
+  );
+  const nextAsset = await assets.loadFromDataUrl(canvas.toDataURL('image/png'));
+
+  const before = cloneTransform(layer.transform);
+  const rad = (before.angle * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dxLocal = (before.flipX ? asset.width - (bounds.x + bounds.w) : bounds.x) * before.scaleX;
+  const dyLocal = (before.flipY ? asset.height - (bounds.y + bounds.h) : bounds.y) * before.scaleY;
+  const after = {
+    ...before,
+    x: Math.round(before.x + dxLocal * cos - dyLocal * sin),
+    y: Math.round(before.y + dxLocal * sin + dyLocal * cos),
+  };
+
+  return replaceLayerAssetCommand(
+    layer.id,
+    layer.assetId,
+    nextAsset.id,
+    `裁到内容「${layer.name}」`,
+    { before, after }
+  );
+}
+
+/**
+ * Merge >= 2 non-main image layers into a single flattened RGBA layer (Ctrl+E).
+ * @param {string[]} layerIds
+ * @returns {Promise<import('../types.js').Command|null>}
+ */
+export async function buildMergeLayersCommand(layerIds) {
+  const state = doc.getState();
+  const candidates = state.layers
+    .map((layer, index) => ({ layer, index }))
+    .filter(
+      ({ layer }) =>
+        layerIds.includes(layer.id) &&
+        layer.id !== state.mainLayerId &&
+        Boolean(layer.assetId)
+    );
+  if (candidates.length < 2) return null;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = state.width;
+  canvas.height = state.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  for (const { layer } of candidates) {
+    drawLayerOnContext(ctx, layer);
+  }
+
+  const bounds = computeOpaqueBounds(canvas, 1);
+  const crop = document.createElement('canvas');
+  crop.width = Math.max(1, bounds.w);
+  crop.height = Math.max(1, bounds.h);
+  const cctx = crop.getContext('2d');
+  if (!cctx) return null;
+  cctx.drawImage(
+    canvas,
+    bounds.x,
+    bounds.y,
+    crop.width,
+    crop.height,
+    0,
+    0,
+    crop.width,
+    crop.height
+  );
+
+  const mergedAsset = await assets.loadFromDataUrl(crop.toDataURL('image/png'));
+  const topIndex = candidates[candidates.length - 1].index;
+  const mergedLayer = createLayer({
+    kind: 'raster',
+    name: `合并图层（${candidates.length}）`,
+    assetId: mergedAsset.id,
+    transform: { x: bounds.x, y: bounds.y },
+    locked: false,
+  });
+
+  const removedSnapshots = candidates.map(({ layer, index }) => ({
+    layer: cloneLayer(layer),
+    index,
+  }));
+
+  return {
+    label: `合并 ${candidates.length} 个图层`,
+    do() {
+      // Remove from highest index downward so indices stay valid
+      for (let i = removedSnapshots.length - 1; i >= 0; i--) {
+        doc.removeLayer(removedSnapshots[i].layer.id);
+      }
+      const insertIdx = Math.max(0, topIndex - (removedSnapshots.length - 1));
+      doc.insertLayer(cloneLayer(mergedLayer), insertIdx);
+    },
+    undo() {
+      doc.removeLayer(mergedLayer.id);
+      for (const item of removedSnapshots) {
+        doc.insertLayer(cloneLayer(item.layer), item.index);
+      }
+      doc.selectLayer(removedSnapshots[removedSnapshots.length - 1].layer.id);
     },
   };
 }

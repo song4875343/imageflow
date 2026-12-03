@@ -46,6 +46,9 @@ export class BaseTool {
   /** @param {import('../types.js').ToolPointerEvent} _e */
   pointerUp(_e) {}
 
+  /** @param {import('../types.js').ToolPointerEvent} _e */
+  doubleClick(_e) {}
+
   /**
    * @param {KeyboardEvent} _e
    * @returns {boolean}

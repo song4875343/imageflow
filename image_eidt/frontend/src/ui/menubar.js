@@ -1,19 +1,35 @@
 // @ts-check
 
+import {
+  clearSelectionCommand,
+  expandContractSelectionCommand,
+  featherSelectionCommand,
+  invertSelectionCommand,
+  selectAllCommand,
+  selectionFromActiveLayerAlphaCommand,
+} from '../commands/selectionCommands.js';
 import { doc } from '../core/document.js';
+import { selection } from '../core/selection.js';
 import { viewport } from '../render/viewport.js';
 import { appStore } from '../state/store.js';
+import { toolManager } from '../tools/toolManager.js';
+import { transformActions } from '../tools/transform.js';
 import {
-  deleteLayerAction,
+  deleteSelectionOrLayerAction,
+  duplicateOrCopySelectionAction,
+  flipLayerQuickAction,
   loadOtherImage,
+  mergeSelectedLayersAction,
   openMainImage,
   performRedo,
   performUndo,
   promptSaveImage,
+  rotateLayerQuickAction,
   saveImage,
   setMainLayerAction,
   shiftLayerOrderAction,
   toggleLayerLockAction,
+  toggleLayerOutlineAction,
   toggleLayerVisibilityAction,
 } from './actions.js';
 import { toggleTheme } from './theme.js';
@@ -21,7 +37,7 @@ import { showToast } from './toast.js';
 
 /**
  * @typedef MenuItemDef
- * @property {string} label
+ * @property {string | (() => string)} label
  * @property {string} [shortcut]
  * @property {() => void} [action]
  * @property {() => boolean} [enabled]
@@ -52,6 +68,16 @@ function closeAllMenus() {
 function buildMenuDefs(hooks) {
   const hasDoc = () => doc.hasDocument();
   const hasActive = () => Boolean(doc.getActiveLayer());
+  const hasSel = () => selection.hasSelection();
+  const canMerge = () => {
+    const s = doc.getState();
+    const count = s.selectedLayerIds.filter((id) => {
+      if (id === s.mainLayerId) return false;
+      const l = s.layers.find((item) => item.id === id);
+      return Boolean(l && l.assetId);
+    }).length;
+    return count >= 2;
+  };
   const comingSoon = (/** @type {string} */ name) => () =>
     showToast(`「${name}」将在后续里程碑接入`, 'info');
 
@@ -73,7 +99,9 @@ function buildMenuDefs(hooks) {
         { label: '撤销', shortcut: 'Ctrl+Z', action: () => void performUndo(), enabled: () => appStore.getState().canUndo },
         { label: '重做', shortcut: 'Ctrl+Shift+Z', action: () => void performRedo(), enabled: () => appStore.getState().canRedo },
         { label: '', divider: true },
-        { label: '删除图层', shortcut: 'Delete', action: () => void deleteLayerAction(), enabled: () => doc.getState().layers.length > 1 },
+        { label: '复制为新图层', shortcut: 'Ctrl+J', action: () => void duplicateOrCopySelectionAction(), enabled: hasActive },
+        { label: '自由变换', shortcut: 'Ctrl+T', action: () => toolManager.activate('transform'), enabled: hasActive },
+        { label: '删除 / 擦除选区', shortcut: 'Delete', action: () => void deleteSelectionOrLayerAction(), enabled: hasDoc },
         { label: '', divider: true },
         { label: '切换深浅主题', action: () => toggleTheme() },
       ],
@@ -84,12 +112,20 @@ function buildMenuDefs(hooks) {
         { label: '色彩平衡…', shortcut: 'Ctrl+B', action: comingSoon('色彩平衡'), enabled: () => false },
         { label: '颜色匹配…', action: comingSoon('颜色匹配'), enabled: () => false },
         { label: '透视裁剪', shortcut: 'C', action: comingSoon('透视裁剪'), enabled: () => false },
+        { label: '', divider: true },
+        { label: '裁到非透明内容', action: () => void transformActions.cropToContent(), enabled: hasActive },
+        { label: '水平镜像', action: () => void flipLayerQuickAction('x'), enabled: hasActive },
+        { label: '垂直镜像', action: () => void flipLayerQuickAction('y'), enabled: hasActive },
+        { label: '顺时针旋转 90°', action: () => void rotateLayerQuickAction(90), enabled: hasActive },
+        { label: '逆时针旋转 90°', action: () => void rotateLayerQuickAction(-90), enabled: hasActive },
       ],
     },
     {
       title: '图层',
       items: [
         { label: '新建图层（从文件）…', shortcut: 'Ctrl+Shift+O', action: () => void loadOtherImage(), enabled: hasDoc },
+        { label: '复制图层', shortcut: 'Ctrl+J', action: () => void duplicateOrCopySelectionAction(), enabled: hasActive },
+        { label: '合并选中图层', shortcut: 'Ctrl+E', action: () => void mergeSelectedLayersAction(), enabled: canMerge },
         { label: '置为主图', action: () => void setMainLayerAction(), enabled: hasActive },
         { label: '', divider: true },
         { label: '显示 / 隐藏图层', action: () => void toggleLayerVisibilityAction(), enabled: hasActive },
@@ -104,9 +140,16 @@ function buildMenuDefs(hooks) {
     {
       title: '选择',
       items: [
-        { label: '全选', shortcut: 'Ctrl+A', action: comingSoon('全选'), enabled: () => false },
-        { label: '取消选区', shortcut: 'Ctrl+D', action: comingSoon('取消选区'), enabled: () => false },
-        { label: '反选', shortcut: 'Ctrl+Shift+I', action: comingSoon('反选'), enabled: () => false },
+        { label: '全选', shortcut: 'Ctrl+A', action: () => void selectAllCommand(), enabled: hasDoc },
+        { label: '取消选区', shortcut: 'Ctrl+D', action: () => void clearSelectionCommand(), enabled: hasSel },
+        { label: '反选', shortcut: 'Ctrl+Shift+I', action: () => void invertSelectionCommand(), enabled: hasDoc },
+        { label: '', divider: true },
+        { label: '羽化选区 4px', action: () => void featherSelectionCommand(4), enabled: hasSel },
+        { label: '羽化选区 12px', action: () => void featherSelectionCommand(12), enabled: hasSel },
+        { label: '扩展选区 2px', action: () => void expandContractSelectionCommand(2), enabled: hasSel },
+        { label: '收缩选区 2px', action: () => void expandContractSelectionCommand(-2), enabled: hasSel },
+        { label: '', divider: true },
+        { label: '从图层透明度建立选区', action: () => void selectionFromActiveLayerAlphaCommand(), enabled: hasActive },
       ],
     },
     {
@@ -124,6 +167,10 @@ function buildMenuDefs(hooks) {
         { label: '实际像素 100%', shortcut: 'Ctrl+1', action: () => viewport.reset100(), enabled: hasDoc },
         { label: '', divider: true },
         { label: '显示 / 隐藏右侧面板', shortcut: 'Tab', action: () => hooks.togglePanels() },
+        {
+          label: () => (appStore.getState().showLayerOutline ? '✓ 显示图层轮廓' : '显示图层轮廓'),
+          action: () => toggleLayerOutlineAction(),
+        },
       ],
     },
     {
@@ -133,7 +180,7 @@ function buildMenuDefs(hooks) {
           label: '快捷键速查',
           shortcut: '?',
           action: () =>
-            showToast('V 移动 · H 抓手 · Z 缩放 · 空格平移 · Ctrl+O 打开 · Ctrl+S 保存 · Ctrl+Z 撤销', 'info'),
+            showToast('V 移动 · M 选框 · L 套索 · W 颜色选区 · E 橡皮 · Q 蒙版 · Ctrl+T 变换 · Ctrl+J 复制 · Ctrl+E 合并', 'info'),
         },
       ],
     },
@@ -178,7 +225,7 @@ export function initMenubar(hooks) {
         btn.disabled = !isEnabled;
 
         const labelSpan = document.createElement('span');
-        labelSpan.textContent = item.label;
+        labelSpan.textContent = typeof item.label === 'function' ? item.label() : item.label;
         btn.appendChild(labelSpan);
 
         if (item.shortcut) {

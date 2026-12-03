@@ -1,11 +1,18 @@
 // @ts-check
 
+import {
+  clearSelectionCommand,
+  invertSelectionCommand,
+  selectAllCommand,
+} from '../commands/selectionCommands.js';
 import { viewport } from '../render/viewport.js';
 import { appStore } from '../state/store.js';
 import { toolManager } from '../tools/toolManager.js';
 import {
-  deleteLayerAction,
+  deleteSelectionOrLayerAction,
+  duplicateOrCopySelectionAction,
   loadOtherImage,
+  mergeSelectedLayersAction,
   openMainImage,
   performRedo,
   performUndo,
@@ -22,7 +29,7 @@ import { showToast } from './toast.js';
 /** @type {ToolMeta[]} */
 export const TOOL_LIST = [
   { id: 'move', group: 'move', label: '移动', key: 'V', icon: 'move', hint: '拖动移动 · 方向键 1px · Shift+方向键 10px' },
-  { id: 'transform', group: 'move', label: '自由变换', key: 'Ctrl+T', icon: 'transform', hint: '拖角缩放 · Shift 等比 · 外侧旋转 · Enter 确认 · Esc 取消' },
+  { id: 'transform', group: 'move', label: '自由变换', key: 'Ctrl+T', icon: 'transform', hint: '拖角缩放 · Shift 等比 · 顶部手柄旋转 · Enter 确认 · Esc 取消' },
   { id: 'marquee', group: 'select', label: '矩形选框', key: 'M', icon: 'marquee', hint: '拖动框选 · Shift 加选 · Alt 减选' },
   { id: 'lasso', group: 'select', label: '套索 / 多边形套索', key: 'L', icon: 'lasso', hint: '套索：按住拖动；多边形：左击加点 · 双击或 Ctrl+左击闭合 · 右击结束' },
   { id: 'selectBrush', group: 'select', label: '选区画笔', key: 'Shift+M', icon: 'selectBrush', hint: '涂抹加入选区 · Alt 擦除' },
@@ -58,6 +65,34 @@ function isEditableTarget(target) {
     el.tagName === 'SELECT' ||
     el.isContentEditable
   );
+}
+
+/**
+ * Adjust active brush size via '[' and ']' keys.
+ * @param {number} delta
+ */
+function adjustActiveBrushSize(delta) {
+  const s = appStore.getState();
+  const id = s.activeToolId;
+  if (id === 'selectBrush') {
+    appStore.setState({
+      selectBrushSize: Math.max(4, Math.min(200, s.selectBrushSize + delta)),
+    });
+  } else if (id === 'eraser') {
+    appStore.setState({
+      eraserBrush: {
+        ...s.eraserBrush,
+        size: Math.max(4, Math.min(240, s.eraserBrush.size + delta)),
+      },
+    });
+  } else if (id === 'layerMaskBrush') {
+    appStore.setState({
+      maskBrush: {
+        ...s.maskBrush,
+        size: Math.max(4, Math.min(240, s.maskBrush.size + delta)),
+      },
+    });
+  }
 }
 
 /**
@@ -109,6 +144,36 @@ export function initShortcuts(hooks) {
         void performRedo();
         return;
       }
+      if (keyLower === 't') {
+        e.preventDefault();
+        toolManager.activate('transform');
+        return;
+      }
+      if (keyLower === 'j') {
+        e.preventDefault();
+        void duplicateOrCopySelectionAction();
+        return;
+      }
+      if (keyLower === 'e') {
+        e.preventDefault();
+        void mergeSelectedLayersAction();
+        return;
+      }
+      if (keyLower === 'a') {
+        e.preventDefault();
+        void selectAllCommand();
+        return;
+      }
+      if (keyLower === 'd') {
+        e.preventDefault();
+        void clearSelectionCommand();
+        return;
+      }
+      if (keyLower === 'i' && e.shiftKey) {
+        e.preventDefault();
+        void invertSelectionCommand();
+        return;
+      }
       if (e.key === '0') {
         e.preventDefault();
         viewport.fitToScreen();
@@ -142,25 +207,48 @@ export function initShortcuts(hooks) {
       return;
     }
 
+    // Forward to active tool first (e.g. polygon Backspace, arrow nudge, X mask toggle)
+    if (toolManager.handleKeyDown(e)) {
+      return;
+    }
+
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
-      void deleteLayerAction();
+      void deleteSelectionOrLayerAction();
+      return;
+    }
+
+    if (e.key === '[') {
+      adjustActiveBrushSize(-4);
+      return;
+    }
+    if (e.key === ']') {
+      adjustActiveBrushSize(4);
       return;
     }
 
     if (e.key === '?') {
-      showToast('V 移动 · H 抓手 · Z 缩放 · 空格平移 · Ctrl+O 打开 · Ctrl+S 保存 · Ctrl+Z 撤销', 'info');
-      return;
-    }
-
-    // Forward to active tool first (e.g. arrow key nudges in MoveTool)
-    if (toolManager.handleKeyDown(e)) {
+      showToast('V 移动 · M 选框 · L 套索 · W 颜色选区 · E 橡皮 · Q 蒙版 · Ctrl+T 变换 · Ctrl+J 复制 · Ctrl+E 合并', 'info');
       return;
     }
 
     // Single-key tool switches
     if (!e.altKey) {
       if (keyLower === 'v') toolManager.activate('move');
+      else if (keyLower === 'm') toolManager.activate(e.shiftKey ? 'selectBrush' : 'marquee');
+      else if (keyLower === 'l') {
+        if (e.shiftKey) {
+          const nextMode = appStore.getState().lassoMode === 'freehand' ? 'polygon' : 'freehand';
+          appStore.setState({ lassoMode: nextMode });
+          toolManager.activate('lasso');
+          toolManager.refreshHint();
+          showToast(nextMode === 'polygon' ? '已切换为多边形套索' : '已切换为自由套索', 'info');
+        } else {
+          toolManager.activate('lasso');
+        }
+      } else if (keyLower === 'w') toolManager.activate('colorSelect');
+      else if (keyLower === 'e') toolManager.activate('eraser');
+      else if (keyLower === 'q') toolManager.activate('layerMaskBrush');
       else if (keyLower === 'h') toolManager.activate('hand');
       else if (keyLower === 'z') toolManager.activate('zoom');
     }

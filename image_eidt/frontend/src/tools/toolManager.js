@@ -1,5 +1,7 @@
 // @ts-check
 
+import { clearSelectionCommand } from '../commands/selectionCommands.js';
+import { selection } from '../core/selection.js';
 import { renderer } from '../render/renderer.js';
 import { appStore } from '../state/store.js';
 import { showToast } from '../ui/toast.js';
@@ -121,6 +123,11 @@ export const toolManager = {
     activeTool?.pointerUp?.(e);
   },
 
+  /** @param {import('../types.js').ToolPointerEvent} e */
+  handleDoubleClick(e) {
+    activeTool?.doubleClick?.(e);
+  },
+
   /**
    * @param {KeyboardEvent} e
    * @returns {boolean}
@@ -132,12 +139,17 @@ export const toolManager = {
   /**
    * Unified Escape handling (§6.3):
    * 1. Cancel active tool in-progress operation;
-   * 2. Else fall back to 'move' tool.
+   * 2. Else if a global selection exists, clear it;
+   * 3. Else fall back to 'move' tool.
    */
   handleEscape() {
     if (activeTool?.isBusy?.()) {
       activeTool.cancel?.();
       this.refreshHint();
+      return;
+    }
+    if (selection.hasSelection()) {
+      void clearSelectionCommand();
       return;
     }
     if (activeTool && activeTool.id !== 'move' && registry.has('move')) {

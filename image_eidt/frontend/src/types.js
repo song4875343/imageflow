@@ -106,6 +106,7 @@
  * @property {(e: ToolPointerEvent) => void} [pointerDown]
  * @property {(e: ToolPointerEvent) => void} [pointerMove]
  * @property {(e: ToolPointerEvent) => void} [pointerUp]
+ * @property {(e: ToolPointerEvent) => void} [doubleClick]
  * @property {(e: KeyboardEvent) => boolean} [keyDown]
  * @property {() => boolean} [isBusy]
  * @property {() => void} [commit]
@@ -128,13 +129,33 @@
  */
 
 /**
+ * @typedef BrushSettings
+ * @property {number} size
+ * @property {number} opacity
+ * @property {number} flow
+ * @property {number} hardness
+ */
+
+/**
  * @typedef AppState
  * @property {WorkspaceMode} workspace
  * @property {ThemeMode} theme
  * @property {boolean} panelsVisible
+ * @property {boolean} showLayerOutline
  * @property {string} activeToolId
  * @property {string} toolHint
  * @property {boolean} autoSelectLayer
+ * @property {'replace'|'add'|'subtract'} selectionOp
+ * @property {number} selectionFeather
+ * @property {'freehand'|'polygon'} lassoMode
+ * @property {'add'|'subtract'} selectBrushMode
+ * @property {number} selectBrushSize
+ * @property {number} colorSelectTolerance
+ * @property {number} colorSelectExpand
+ * @property {{r: number, g: number, b: number}|null} colorSelectColor
+ * @property {BrushSettings} eraserBrush
+ * @property {BrushSettings} maskBrush
+ * @property {'hide'|'reveal'} maskBrushMode
  * @property {number} zoom
  * @property {{width: number, height: number}|null} canvasSize
  * @property {string} jobStatus

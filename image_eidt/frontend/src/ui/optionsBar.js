@@ -3,12 +3,103 @@
 import { ICONS } from '../../icons/icons.js';
 import { viewport } from '../render/viewport.js';
 import { appStore } from '../state/store.js';
+import {
+  applyColorSelection,
+  autoDetectColorSelection,
+} from '../tools/colorSelect.js';
 import { alignActiveLayer } from '../tools/move.js';
+import { toolManager } from '../tools/toolManager.js';
+import { transformActions } from '../tools/transform.js';
 import { getToolMeta } from './shortcuts.js';
 
 /**
- * @param {HTMLElement} container
+ * Create a segmented button group.
+ * @template {string} T
+ * @param {Array<{value: T, label: string}>} items
+ * @param {T} current
+ * @param {(val: T) => void} onSelect
+ * @returns {HTMLDivElement}
  */
+function makeSegmented(items, current, onSelect) {
+  const wrap = document.createElement('div');
+  wrap.className = 'opt-seg';
+  /** @type {HTMLButtonElement[]} */
+  const btns = [];
+  for (const item of items) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `opt-seg-btn ${item.value === current ? 'active' : ''}`;
+    btn.textContent = item.label;
+    btn.addEventListener('click', () => {
+      btns.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      onSelect(item.value);
+    });
+    btns.push(btn);
+    wrap.appendChild(btn);
+  }
+  return wrap;
+}
+
+/**
+ * Create a compact slider field.
+ * @param {string} label
+ * @param {number} min
+ * @param {number} max
+ * @param {number} value
+ * @param {string} suffix
+ * @param {(val: number) => void} onChange
+ * @returns {HTMLLabelElement}
+ */
+function makeSlider(label, min, max, value, suffix, onChange) {
+  const wrap = document.createElement('label');
+  wrap.className = 'opt-field';
+  const lbl = document.createElement('span');
+  lbl.textContent = label;
+  const input = document.createElement('input');
+  input.type = 'range';
+  input.min = String(min);
+  input.max = String(max);
+  input.value = String(Math.round(value));
+  const out = document.createElement('span');
+  out.textContent = `${Math.round(value)}${suffix}`;
+  input.addEventListener('input', () => {
+    const v = Number(input.value);
+    out.textContent = `${v}${suffix}`;
+    onChange(v);
+  });
+  wrap.append(lbl, input, out);
+  return wrap;
+}
+
+/**
+ * Create a compact numeric input field.
+ * @param {string} label
+ * @param {number} value
+ * @param {(val: number) => void} onCommit
+ * @param {{min?: number, max?: number, step?: number}} [opts]
+ * @returns {{wrap: HTMLLabelElement, input: HTMLInputElement}}
+ */
+function makeNumberInput(label, value, onCommit, opts = {}) {
+  const wrap = document.createElement('label');
+  wrap.className = 'opt-field';
+  const lbl = document.createElement('span');
+  lbl.textContent = label;
+  const input = document.createElement('input');
+  input.type = 'number';
+  if (opts.min !== undefined) input.min = String(opts.min);
+  if (opts.max !== undefined) input.max = String(opts.max);
+  if (opts.step !== undefined) input.step = String(opts.step);
+  input.value = String(Math.round(value * 10) / 10);
+  input.addEventListener('change', () => {
+    const v = Number(input.value);
+    if (!Number.isNaN(v)) onCommit(v);
+  });
+  wrap.append(lbl, input);
+  return { wrap, input };
+}
+
+/** @param {HTMLElement} container */
 function renderMoveOptions(container) {
   const checkLabel = document.createElement('label');
   checkLabel.className = 'opt-check';
@@ -47,9 +138,191 @@ function renderMoveOptions(container) {
   container.append(checkLabel, sep, alignGroup);
 }
 
+/** @param {HTMLElement} container */
+function renderSelectionOpControls(container) {
+  const s = appStore.getState();
+  const seg = makeSegmented(
+    [
+      { value: 'replace', label: '新建' },
+      { value: 'add', label: '加选' },
+      { value: 'subtract', label: '减选' },
+    ],
+    s.selectionOp,
+    (val) => appStore.setState({ selectionOp: val })
+  );
+  const feather = makeNumberInput(
+    '羽化',
+    s.selectionFeather,
+    (v) => appStore.setState({ selectionFeather: Math.max(0, Math.min(64, Math.round(v))) }),
+    { min: 0, max: 64, step: 1 }
+  );
+  container.append(seg, feather.wrap);
+}
+
+/** @param {HTMLElement} container */
+function renderLassoOptions(container) {
+  const s = appStore.getState();
+  const modeSeg = makeSegmented(
+    [
+      { value: 'freehand', label: '自由套索' },
+      { value: 'polygon', label: '多边形套索' },
+    ],
+    s.lassoMode,
+    (val) => {
+      appStore.setState({ lassoMode: val });
+      toolManager.refreshHint();
+    }
+  );
+  const sep = document.createElement('div');
+  sep.className = 'opt-sep';
+  container.append(modeSeg, sep);
+  renderSelectionOpControls(container);
+}
+
+/** @param {HTMLElement} container */
+function renderSelectBrushOptions(container) {
+  const s = appStore.getState();
+  const modeSeg = makeSegmented(
+    [
+      { value: 'add', label: '加选' },
+      { value: 'subtract', label: '擦除' },
+    ],
+    s.selectBrushMode,
+    (val) => appStore.setState({ selectBrushMode: val })
+  );
+  const sizeSlider = makeSlider('笔宽', 4, 200, s.selectBrushSize, 'px', (v) =>
+    appStore.setState({ selectBrushSize: v })
+  );
+  const feather = makeNumberInput(
+    '羽化',
+    s.selectionFeather,
+    (v) => appStore.setState({ selectionFeather: Math.max(0, Math.min(64, Math.round(v))) }),
+    { min: 0, max: 64, step: 1 }
+  );
+  container.append(modeSeg, sizeSlider, feather.wrap);
+}
+
+/** @param {HTMLElement} container */
+function renderColorSelectOptions(container) {
+  const s = appStore.getState();
+  const tolSlider = makeSlider('容差', 0, 255, s.colorSelectTolerance, '', (v) => {
+    appStore.setState({ colorSelectTolerance: v });
+    const c = appStore.getState().colorSelectColor;
+    if (c) void applyColorSelection(c, 'replace');
+  });
+  const expSlider = makeSlider('外扩', 0, 8, s.colorSelectExpand, 'px', (v) => {
+    appStore.setState({ colorSelectExpand: v });
+    const c = appStore.getState().colorSelectColor;
+    if (c) void applyColorSelection(c, 'replace');
+  });
+
+  const swatch = document.createElement('span');
+  swatch.className = 'opt-swatch';
+  const updateSwatch = (/** @type {{r:number,g:number,b:number}|null} */ c) => {
+    swatch.style.background = c ? `rgb(${c.r},${c.g},${c.b})` : 'transparent';
+    swatch.title = c ? `当前目标色 rgb(${c.r}, ${c.g}, ${c.b})` : '未取色（点击画布取色）';
+  };
+  updateSwatch(s.colorSelectColor);
+
+  const autoBtn = document.createElement('button');
+  autoBtn.type = 'button';
+  autoBtn.className = 'btn btn-sm';
+  autoBtn.textContent = '自动选文字色';
+  autoBtn.addEventListener('click', () => {
+    void autoDetectColorSelection();
+  });
+
+  container.append(tolSlider, expSlider, swatch, autoBtn);
+  return appStore.subscribe((st) => st.colorSelectColor, updateSwatch);
+}
+
 /**
  * @param {HTMLElement} container
+ * @param {'eraser'|'mask'} kind
  */
+function renderSoftBrushOptions(container, kind) {
+  const s = appStore.getState();
+  const brush = kind === 'eraser' ? s.eraserBrush : s.maskBrush;
+  const update = (/** @type {Partial<import('../types.js').BrushSettings>} */ patch) => {
+    const cur = kind === 'eraser' ? appStore.getState().eraserBrush : appStore.getState().maskBrush;
+    const next = { ...cur, ...patch };
+    if (kind === 'eraser') appStore.setState({ eraserBrush: next });
+    else appStore.setState({ maskBrush: next });
+  };
+
+  if (kind === 'mask') {
+    const modeSeg = makeSegmented(
+      [
+        { value: 'hide', label: '隐藏(黑)' },
+        { value: 'reveal', label: '恢复(白)' },
+      ],
+      s.maskBrushMode,
+      (val) => {
+        appStore.setState({ maskBrushMode: val });
+        toolManager.refreshHint();
+      }
+    );
+    container.appendChild(modeSeg);
+  }
+
+  container.append(
+    makeSlider('笔宽', 4, 240, brush.size, 'px', (v) => update({ size: v })),
+    makeSlider('不透明度', 1, 100, brush.opacity * 100, '%', (v) => update({ opacity: v / 100 })),
+    makeSlider('流量', 1, 100, brush.flow * 100, '%', (v) => update({ flow: v / 100 })),
+    makeSlider('硬度', 0, 100, brush.hardness * 100, '%', (v) => update({ hardness: v / 100 }))
+  );
+}
+
+/** @param {HTMLElement} container */
+function renderTransformOptions(container) {
+  const info = transformActions.getInfo();
+  const t = info?.transform || { x: 0, y: 0, scaleX: 1, scaleY: 1, angle: 0, flipX: false, flipY: false };
+  const wPx = info ? info.assetW * t.scaleX : 0;
+  const hPx = info ? info.assetH * t.scaleY : 0;
+
+  const xField = makeNumberInput('X', t.x, (v) => transformActions.updateNumeric({ x: v }));
+  const yField = makeNumberInput('Y', t.y, (v) => transformActions.updateNumeric({ y: v }));
+  const wField = makeNumberInput('W', wPx, (v) => transformActions.updateNumeric({ w: v }), { min: 4 });
+  const hField = makeNumberInput('H', hPx, (v) => transformActions.updateNumeric({ h: v }), { min: 4 });
+  const aField = makeNumberInput('角度', t.angle, (v) => transformActions.updateNumeric({ angle: v }));
+
+  const mkBtn = (/** @type {string} */ text, /** @type {string} */ title, /** @type {() => void} */ fn, /** @type {boolean} */ primary = false) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = primary ? 'btn btn-sm btn-primary' : 'btn btn-sm';
+    b.textContent = text;
+    b.title = title;
+    b.addEventListener('click', fn);
+    return b;
+  };
+
+  container.append(
+    xField.wrap,
+    yField.wrap,
+    wField.wrap,
+    hField.wrap,
+    aField.wrap,
+    mkBtn('⇄', '水平镜像', () => transformActions.flip('x')),
+    mkBtn('⇅', '垂直镜像', () => transformActions.flip('y')),
+    mkBtn('↺90°', '逆时针旋转 90°', () => transformActions.rotateBy(-90)),
+    mkBtn('↻90°', '顺时针旋转 90°', () => transformActions.rotateBy(90)),
+    mkBtn('裁到内容', '裁掉透明边距', () => void transformActions.cropToContent()),
+    mkBtn('确认', 'Enter 确认变换', () => transformActions.commit(), true),
+    mkBtn('取消', 'Esc 取消变换', () => transformActions.cancel())
+  );
+
+  return transformActions.subscribe(() => {
+    const latest = transformActions.getInfo();
+    if (!latest) return;
+    xField.input.value = String(Math.round(latest.transform.x));
+    yField.input.value = String(Math.round(latest.transform.y));
+    wField.input.value = String(Math.round(latest.assetW * latest.transform.scaleX));
+    hField.input.value = String(Math.round(latest.assetH * latest.transform.scaleY));
+    aField.input.value = String(Math.round(latest.transform.angle * 10) / 10);
+  });
+}
+
+/** @param {HTMLElement} container */
 function renderViewOptions(container) {
   const fitBtn = document.createElement('button');
   fitBtn.type = 'button';
@@ -72,8 +345,15 @@ export function initOptionsBar() {
   const titleEl = document.getElementById('options-tool-title');
   const contentEl = document.getElementById('options-content');
 
+  /** @type {(() => void)|null} */
+  let cleanupSub = null;
+
   /** @param {string} toolId */
   const sync = (toolId) => {
+    if (cleanupSub) {
+      cleanupSub();
+      cleanupSub = null;
+    }
     const meta = getToolMeta(toolId);
     if (titleEl) {
       titleEl.textContent = meta ? `${meta.label}（${meta.key}）` : toolId;
@@ -81,15 +361,22 @@ export function initOptionsBar() {
     if (!contentEl) return;
     contentEl.innerHTML = '';
 
-    if (toolId === 'move') {
-      renderMoveOptions(contentEl);
-    } else if (toolId === 'zoom' || toolId === 'hand') {
-      renderViewOptions(contentEl);
-    } else if (meta) {
-      contentEl.textContent = meta.hint;
-    }
+    if (toolId === 'move') renderMoveOptions(contentEl);
+    else if (toolId === 'marquee') renderSelectionOpControls(contentEl);
+    else if (toolId === 'lasso') renderLassoOptions(contentEl);
+    else if (toolId === 'selectBrush') renderSelectBrushOptions(contentEl);
+    else if (toolId === 'colorSelect') cleanupSub = renderColorSelectOptions(contentEl);
+    else if (toolId === 'eraser') renderSoftBrushOptions(contentEl, 'eraser');
+    else if (toolId === 'layerMaskBrush') renderSoftBrushOptions(contentEl, 'mask');
+    else if (toolId === 'transform') cleanupSub = renderTransformOptions(contentEl);
+    else if (toolId === 'zoom' || toolId === 'hand') renderViewOptions(contentEl);
+    else if (meta) contentEl.textContent = meta.hint;
   };
 
   sync(appStore.getState().activeToolId);
   appStore.subscribe((s) => s.activeToolId, sync);
+  appStore.subscribe(
+    (s) => `${s.lassoMode}:${s.maskBrushMode}:${s.eraserBrush.size}:${s.maskBrush.size}:${s.selectBrushSize}`,
+    () => sync(appStore.getState().activeToolId)
+  );
 }

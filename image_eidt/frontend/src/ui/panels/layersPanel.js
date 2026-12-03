@@ -10,7 +10,9 @@ import { doc, documentStore } from '../../core/document.js';
 import { history } from '../../core/history.js';
 import {
   deleteLayerAction,
+  duplicateOrCopySelectionAction,
   loadOtherImage,
+  mergeSelectedLayersAction,
   setMainLayerAction,
   toggleLayerLockAction,
   toggleLayerVisibilityAction,
@@ -144,9 +146,10 @@ export function initLayersPanel() {
       }
       const asset = assets.get(layer.assetId);
       const infoSpan = document.createElement('span');
+      const maskTag = layer.maskAssetId ? ' · 蒙版' : '';
       infoSpan.textContent = asset
-        ? `${kindLabel(layer.kind)} · ${asset.width}×${asset.height}`
-        : kindLabel(layer.kind);
+        ? `${kindLabel(layer.kind)} · ${asset.width}×${asset.height}${maskTag}`
+        : `${kindLabel(layer.kind)}${maskTag}`;
       subEl.appendChild(infoSpan);
       meta.append(nameEl, subEl);
 
@@ -239,10 +242,35 @@ export function initLayersPanel() {
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
     addBtn.className = 'btn btn-sm';
-    addBtn.textContent = '＋ 加载图';
+    addBtn.textContent = '＋ 加载';
     addBtn.title = '加载其他图片作为新图层（Ctrl+Shift+O）';
     addBtn.addEventListener('click', () => {
       void loadOtherImage();
+    });
+
+    const dupBtn = document.createElement('button');
+    dupBtn.type = 'button';
+    dupBtn.className = 'btn btn-sm';
+    dupBtn.textContent = '复制';
+    dupBtn.disabled = !active;
+    dupBtn.title = '复制当前图层或选区（Ctrl+J）';
+    dupBtn.addEventListener('click', () => {
+      void duplicateOrCopySelectionAction();
+    });
+
+    const mergeableCount = state.selectedLayerIds.filter((id) => {
+      if (id === state.mainLayerId) return false;
+      const l = state.layers.find((item) => item.id === id);
+      return Boolean(l && l.assetId);
+    }).length;
+    const mergeBtn = document.createElement('button');
+    mergeBtn.type = 'button';
+    mergeBtn.className = 'btn btn-sm';
+    mergeBtn.textContent = '合并';
+    mergeBtn.disabled = mergeableCount < 2;
+    mergeBtn.title = 'Shift/Ctrl 多选 2 个以上非主图图层后合并（Ctrl+E）';
+    mergeBtn.addEventListener('click', () => {
+      void mergeSelectedLayersAction();
     });
 
     const delBtn = document.createElement('button');
@@ -255,7 +283,7 @@ export function initLayersPanel() {
       void deleteLayerAction();
     });
 
-    footer.append(addBtn, delBtn);
+    footer.append(addBtn, dupBtn, mergeBtn, delBtn);
     container.appendChild(footer);
   };
 

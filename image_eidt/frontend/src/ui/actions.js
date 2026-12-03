@@ -3,12 +3,19 @@
 import { hasPyApi, pyapi } from '../bridge/pyapi.js';
 import {
   addLayerCommand,
+  buildMergeLayersCommand,
   deleteLayerCommand,
+  duplicateLayerCommand,
   reorderLayerCommand,
+  setLayerTransformCommand,
   setMainLayerCommand,
   toggleLockCommand,
   toggleVisibilityCommand,
 } from '../commands/layerCommands.js';
+import {
+  copySelectionToNewLayer,
+  eraseSelectionOnActiveLayer,
+} from '../commands/selectionCommands.js';
 import { assets } from '../core/assets.js';
 import { doc } from '../core/document.js';
 import {
@@ -16,8 +23,10 @@ import {
   exportVisibleCompositeDataUrl,
 } from '../core/export.js';
 import { history } from '../core/history.js';
-import { createLayer } from '../core/layer.js';
+import { cloneTransform, createLayer } from '../core/layer.js';
+import { selection } from '../core/selection.js';
 import { viewport } from '../render/viewport.js';
+import { appStore } from '../state/store.js';
 import { openSaveDialog } from './dialogs/saveDialog.js';
 import { showToast } from './toast.js';
 
@@ -251,5 +260,122 @@ export async function shiftLayerOrderAction(direction, layerId) {
   else if (direction === 'bottom') nextIdx = 0;
 
   const cmd = reorderLayerCommand(targetId, nextIdx);
+  if (cmd) await history.execute(cmd);
+}
+
+/**
+ * Ctrl+J: If a global selection exists, copy selected pixels to a new layer;
+ * otherwise duplicate the active layer as an unlocked copy.
+ */
+export async function duplicateOrCopySelectionAction() {
+  if (!doc.hasDocument()) return;
+  if (selection.hasSelection()) {
+    await copySelectionToNewLayer();
+    return;
+  }
+  const active = doc.getActiveLayer();
+  if (!active) return;
+  const cmd = duplicateLayerCommand(active.id);
+  if (cmd) {
+    await history.execute(cmd);
+    showToast(`已复制图层「${active.name}」（可直接移动）`, 'success');
+  }
+}
+
+/**
+ * Delete: If a global selection exists, erase pixels inside selection on active layer;
+ * otherwise delete the active layer.
+ */
+export async function deleteSelectionOrLayerAction() {
+  if (!doc.hasDocument()) return;
+  if (selection.hasSelection()) {
+    await eraseSelectionOnActiveLayer();
+    return;
+  }
+  await deleteLayerAction();
+}
+
+/**
+ * Ctrl+E: Merge >= 2 selected non-main image layers into a single layer.
+ */
+export async function mergeSelectedLayersAction() {
+  const state = doc.getState();
+  const cmd = await buildMergeLayersCommand(state.selectedLayerIds);
+  if (!cmd) {
+    showToast('请按 Shift 或 Ctrl 多选至少 2 个非主图图片图层后再合并', 'info');
+    return;
+  }
+  await history.execute(cmd);
+  showToast(`已${cmd.label}`, 'success');
+}
+
+/**
+ * Toggle display of 20px non-transparent layer outline contours.
+ */
+export function toggleLayerOutlineAction() {
+  const next = !appStore.getState().showLayerOutline;
+  appStore.setState({ showLayerOutline: next });
+  showToast(next ? '已开启图层轮廓线' : '已隐藏图层轮廓线', 'info');
+}
+
+/**
+ * Quick flip active unlocked layer horizontally or vertically from Image menu.
+ * @param {'x'|'y'} axis
+ */
+export async function flipLayerQuickAction(axis) {
+  const layer = doc.getActiveLayer();
+  if (!layer || !layer.assetId) return;
+  if (layer.locked) {
+    showToast('当前图层已锁定，请解锁 🔒 后再镜像', 'info');
+    return;
+  }
+  const before = cloneTransform(layer.transform);
+  const after = {
+    ...before,
+    flipX: axis === 'x' ? !before.flipX : before.flipX,
+    flipY: axis === 'y' ? !before.flipY : before.flipY,
+  };
+  const cmd = setLayerTransformCommand(
+    layer.id,
+    before,
+    after,
+    axis === 'x' ? '水平镜像' : '垂直镜像'
+  );
+  if (cmd) await history.execute(cmd);
+}
+
+/**
+ * Quick rotate active unlocked layer by delta degrees around its center.
+ * @param {number} deltaDeg
+ */
+export async function rotateLayerQuickAction(deltaDeg) {
+  const layer = doc.getActiveLayer();
+  if (!layer || !layer.assetId) return;
+  if (layer.locked) {
+    showToast('当前图层已锁定，请解锁 🔒 后再旋转', 'info');
+    return;
+  }
+  const asset = assets.get(layer.assetId);
+  if (!asset) return;
+  const before = cloneTransform(layer.transform);
+  const w = asset.width * before.scaleX;
+  const h = asset.height * before.scaleY;
+  const r0 = (before.angle * Math.PI) / 180;
+  const cx = before.x + (w / 2) * Math.cos(r0) - (h / 2) * Math.sin(r0);
+  const cy = before.y + (w / 2) * Math.sin(r0) + (h / 2) * Math.cos(r0);
+  const nextAngle = before.angle + deltaDeg;
+  const r1 = (nextAngle * Math.PI) / 180;
+  const after = {
+    ...before,
+    angle: nextAngle,
+    x: Math.round((cx - (w / 2) * Math.cos(r1) + (h / 2) * Math.sin(r1)) * 10) / 10,
+    y: Math.round((cy - (w / 2) * Math.sin(r1) - (h / 2) * Math.cos(r1)) * 10) / 10,
+  };
+  const cmd = setLayerTransformCommand(
+    layer.id,
+    before,
+    after,
+    `旋转 ${deltaDeg > 0 ? '+' : ''}${deltaDeg}°`
+  );
   if (cmd) await history.execute(cmd);
 }
