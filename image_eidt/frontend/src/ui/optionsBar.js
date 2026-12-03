@@ -1,13 +1,19 @@
 // @ts-check
 
 import { ICONS } from '../../icons/icons.js';
+import { renderer } from '../render/renderer.js';
 import { viewport } from '../render/viewport.js';
 import { appStore } from '../state/store.js';
+import {
+  ANNOTATION_COLORS,
+  exportAnnotationLayerAsRaster,
+} from '../tools/annotateBrush.js';
 import {
   applyColorSelection,
   autoDetectColorSelection,
 } from '../tools/colorSelect.js';
 import { alignActiveLayer } from '../tools/move.js';
+import { perspectiveCropActions } from '../tools/perspectiveCrop.js';
 import { toolManager } from '../tools/toolManager.js';
 import { transformActions } from '../tools/transform.js';
 import { getToolMeta } from './shortcuts.js';
@@ -358,6 +364,130 @@ function renderTransformOptions(container) {
 }
 
 /** @param {HTMLElement} container */
+function renderPerspectiveCropOptions(container) {
+  const s = appStore.getState();
+  const gridSlider = makeSlider(
+    '预估网格',
+    1,
+    12,
+    s.perspectiveGridDivisions,
+    '格',
+    (v) => {
+      appStore.setState({ perspectiveGridDivisions: v });
+      renderer.requestRender();
+    }
+  );
+  const applyBtn = document.createElement('button');
+  applyBtn.type = 'button';
+  applyBtn.className = 'btn btn-sm btn-primary';
+  applyBtn.textContent = '应用拉正（Enter）';
+  applyBtn.addEventListener('click', () => perspectiveCropActions.apply());
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'btn btn-sm';
+  cancelBtn.textContent = '取消';
+  cancelBtn.addEventListener('click', () => perspectiveCropActions.cancel());
+
+  container.append(gridSlider.wrap, applyBtn, cancelBtn);
+}
+
+/** @returns {HTMLDivElement} */
+function makeColorDots() {
+  const wrap = document.createElement('div');
+  wrap.className = 'color-dot-group';
+  const cur = appStore.getState().annotateColor;
+  /** @type {HTMLButtonElement[]} */
+  const btns = [];
+  for (const hex of ANNOTATION_COLORS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `color-dot ${hex === cur ? 'active' : ''}`;
+    b.style.background = hex;
+    b.title = hex;
+    b.addEventListener('click', () => {
+      btns.forEach((el) => el.classList.remove('active'));
+      b.classList.add('active');
+      appStore.setState({ annotateColor: hex });
+    });
+    btns.push(b);
+    wrap.appendChild(b);
+  }
+  return wrap;
+}
+
+/** @param {HTMLElement} container */
+function renderAnnotateBrushOptions(container) {
+  const s = appStore.getState();
+  const modeSeg = makeSegmented(
+    [
+      { value: 'freehand', label: '涂鸦' },
+      { value: 'polyline', label: '折线' },
+      { value: 'rect', label: '矩形' },
+      { value: 'arrow', label: '箭头' },
+    ],
+    s.annotateMode,
+    (val) => {
+      appStore.setState({ annotateMode: val });
+      toolManager.refreshHint();
+    }
+  );
+  const lwSlider = makeSlider('线宽', 1, 32, s.annotateLineWidth, 'px', (v) =>
+    appStore.setState({ annotateLineWidth: v })
+  );
+  const expBtn = document.createElement('button');
+  expBtn.type = 'button';
+  expBtn.className = 'btn btn-sm';
+  expBtn.textContent = '导出标注层';
+  expBtn.addEventListener('click', () => void exportAnnotationLayerAsRaster());
+
+  container.append(modeSeg, makeColorDots(), lwSlider.wrap, expBtn);
+}
+
+/** @param {HTMLElement} container */
+function renderTextOptions(container) {
+  const s = appStore.getState();
+  const sizeInput = makeNumberInput(
+    '字号',
+    s.textFontSize,
+    (v) => appStore.setState({ textFontSize: Math.max(12, Math.min(144, Math.round(v))) }),
+    { min: 12, max: 144, step: 2 }
+  );
+  const expBtn = document.createElement('button');
+  expBtn.type = 'button';
+  expBtn.className = 'btn btn-sm';
+  expBtn.textContent = '导出标注层';
+  expBtn.addEventListener('click', () => void exportAnnotationLayerAsRaster());
+
+  container.append(makeColorDots(), sizeInput.wrap, expBtn);
+}
+
+/** @param {HTMLElement} container */
+function renderMarkerOptions(container) {
+  const nextBadge = document.createElement('span');
+  nextBadge.className = 'opt-field';
+  const syncNum = (/** @type {number} */ n) => {
+    nextBadge.textContent = `下一编号：#${n}`;
+  };
+  syncNum(appStore.getState().markerNextNumber);
+
+  const resetBtn = document.createElement('button');
+  resetBtn.type = 'button';
+  resetBtn.className = 'btn btn-sm';
+  resetBtn.textContent = '重置编号';
+  resetBtn.addEventListener('click', () => appStore.setState({ markerNextNumber: 1 }));
+
+  const expBtn = document.createElement('button');
+  expBtn.type = 'button';
+  expBtn.className = 'btn btn-sm';
+  expBtn.textContent = '导出标注层';
+  expBtn.addEventListener('click', () => void exportAnnotationLayerAsRaster());
+
+  container.append(makeColorDots(), nextBadge, resetBtn, expBtn);
+  return appStore.subscribe((st) => st.markerNextNumber, syncNum);
+}
+
+/** @param {HTMLElement} container */
 function renderViewOptions(container) {
   const fitBtn = document.createElement('button');
   fitBtn.type = 'button';
@@ -404,6 +534,10 @@ export function initOptionsBar() {
     else if (toolId === 'eraser') cleanupSub = renderSoftBrushOptions(contentEl, 'eraser');
     else if (toolId === 'layerMaskBrush') cleanupSub = renderSoftBrushOptions(contentEl, 'mask');
     else if (toolId === 'transform') cleanupSub = renderTransformOptions(contentEl);
+    else if (toolId === 'perspectiveCrop') renderPerspectiveCropOptions(contentEl);
+    else if (toolId === 'annotateBrush') renderAnnotateBrushOptions(contentEl);
+    else if (toolId === 'text') renderTextOptions(contentEl);
+    else if (toolId === 'marker') cleanupSub = renderMarkerOptions(contentEl);
     else if (toolId === 'zoom' || toolId === 'hand') renderViewOptions(contentEl);
     else if (meta) contentEl.textContent = meta.hint;
   };

@@ -495,10 +495,10 @@ AI 面板：描述、参考图、尺寸（自定义 W×H / 1K / 2K / 4K + 宽高
 - 验收：§8「AI」全部通过（API 与 WebBridge 各实测一次）
 
 ### M4 精修与标注
-- [ ] M4.1 `adjust/colorBalance.js` + 对话框（整层 / 选区内，实时预览）
-- [ ] M4.2 `lib/colorMatch.js`（迁移）+ `adjust/colorMatch.js` + 对话框
-- [ ] M4.3 `core/homography.js` + `perspectiveCrop` + 网格 overlay
-- [ ] M4.4 `annotateBrush`（4 子模式）、`text`、`marker`、标注层导出
+- [x] M4.1 `adjust/colorBalance.js` + 对话框（整层 / 选区内，实时预览）
+- [x] M4.2 `lib/colorMatch.js`（迁移）+ `adjust/colorMatch.js` + 对话框
+- [x] M4.3 `core/homography.js` + `perspectiveCrop` + 网格 overlay
+- [x] M4.4 `annotateBrush`（4 子模式）、`text`、`marker`、标注层导出
 - 验收：§8「调色」「透视裁剪」「标注」通过
 
 ### M5 打磨与收尾
@@ -551,6 +551,8 @@ uv run python image_eidt/app.py
 | 2026-12-03 | M2.5–M2.7 | Antigravity | 实现软笔引擎 `core/brushEngine.js`、`eraser`（E，选区内裁剪擦透明）与 `layerMaskBrush`（Q，X 切换黑白隐藏/恢复，默认 30%/30%/30%）；`renderer.js` 与 `export.js` 接入 `maskAssetId` 与实时画笔预览；实现自由变换 `transform`（Ctrl+T，8 手柄缩放+Shift 等比+旋转手柄+X/Y/W/H/角度双向绑定+镜像/90°/裁到内容）；完成复制图层、多选合并（Ctrl+E）与 20px 非透明亮蓝虚线轮廓 `render/overlays/layerOutline.js`（绘制/变换时自动隐藏）。`tsc --noEmit` 零错误，`unittest` 19/19 通过，WebView2 M2 端到端冒烟全部通过；下一步进入 M3.1 |
 | 2026-12-03 | M3.1–M3.2 | Antigravity | 轻拆 `core/fusion.py`（原样搬移全部对齐与融回算法）、`core/generation.py`、`core/geometry.py`、`core/notify.py`，`image_edit.py` 保持完全兼容层；`app.py` 新增解耦接口 `ai_generate` / `ai_fuse` / `ai_cancel`；新增 `tests/test_fuse_api.py` 验证局部与带蒙版全图默认参数输出与旧 `generate_correction_overlay` 逐像素一致（21/21 测试通过） |
 | 2026-12-03 | M3.3–M3.9 | Antigravity | 完成 `ai/modelSettings.js` + `modelDialog.js`（API/WebBridge 切换与模型增删改）、`ai/jobService.js`（任务状态/取消/尺寸不一致三选一对话框）、`ai/composer.js` + 选区下方可拖动情境栏（支持从图层面板拖入参考图与图2起编号）、`ai/generationOptions.js` + `aiPanel.js`（全图尺寸档位/比例/自定义）、`ai/variants.js` + `ai/fuse.js` + `variantsPanel.js`（候选缩略图/按住对比原图/融回参数调节/融合图层选中后再调参且可撤销）、`commands/patchCommands.js`（生成置信度补丁、从图层取图并自动切 Q 图层蒙版画笔涂抹增删）。`tsc --noEmit` 零错误，`unittest` 21/21 通过，WebView2 M3 端到端冒烟通过；下一步进入 M4.1（注：API/WebBridge 真实联网出图待用户手动实测验收） |
+| 2026-12-03 | M3 热修 | Antigravity | 修复用户实测反馈的两个问题：(1) `renderer.js` `renderCanvas` 将 `_renderObjects` 移入 `ctx.transform(vpt)` 作用域，图与画板底板完全同步缩放；(2) `layersPanel` / `optionsBar` / `variantsPanel` 拖动 `<input type="range">` 不再中途重建 DOM，拉杆拖动流畅（`1ebc104`） |
+| 2026-12-03 | M4.1–M4.4 | Antigravity | 完成色彩平衡 `adjust/colorBalance.js` + `colorBalanceDialog.js`（Ctrl+B，整层/选区内实时预览）；按原算法迁移 `lib/colorMatch.js` 并实现 `adjust/colorMatch.js` + `colorMatchDialog.js`（Lab 匹配/参考图层/亮度/色彩强度/渐隐/中和）；实现 `core/homography.js` + `perspectiveGuide.js` + `perspectiveCrop.js`（C，1~12 格透视网格与高分辨率拉正）；实现 `annotateBrush.js`（B，涂鸦/折线/矩形/箭头 + 7 色 + 线宽 + 导出标注层）、`text.js`（T，点击输入/双击修改）、`marker.js`（P，编号标记点）；左侧 14 个工具全部启用。`tsc --noEmit` 零错误，`unittest` 21/21 通过，WebView2 M4 端到端冒烟通过；下一步进入 M5.1 |
 
 ---
 

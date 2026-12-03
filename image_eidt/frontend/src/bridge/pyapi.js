@@ -241,4 +241,21 @@ export const pyapi = {
       selectionMask
     );
   },
+
+  /**
+   * @param {string} imageData
+   * @param {Array<{x: number, y: number}>} quad
+   * @param {number} outWidth
+   * @param {number} outHeight
+   * @returns {Promise<{imageData?: string, width?: number, height?: number, error?: string}>}
+   */
+  perspectiveCorrectImageData(imageData, quad, outWidth, outHeight) {
+    return callPyApi(
+      'perspective_correct_image_data',
+      imageData,
+      JSON.stringify(quad),
+      Math.round(outWidth),
+      Math.round(outHeight)
+    );
+  },
 };

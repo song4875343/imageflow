@@ -17,6 +17,7 @@ import { doc } from '../core/document.js';
 import { selection } from '../core/selection.js';
 import { viewport } from '../render/viewport.js';
 import { appStore } from '../state/store.js';
+import { exportAnnotationLayerAsRaster } from '../tools/annotateBrush.js';
 import { toolManager } from '../tools/toolManager.js';
 import { transformActions } from '../tools/transform.js';
 import {
@@ -37,6 +38,8 @@ import {
   toggleLayerOutlineAction,
   toggleLayerVisibilityAction,
 } from './actions.js';
+import { openColorBalanceDialog } from './dialogs/colorBalanceDialog.js';
+import { openColorMatchDialog } from './dialogs/colorMatchDialog.js';
 import { openModelDialog } from './dialogs/modelDialog.js';
 import { toggleTheme } from './theme.js';
 import { showToast } from './toast.js';
@@ -84,8 +87,6 @@ function buildMenuDefs(hooks) {
     }).length;
     return count >= 2;
   };
-  const comingSoon = (/** @type {string} */ name) => () =>
-    showToast(`「${name}」将在后续里程碑接入`, 'info');
 
   return [
     {
@@ -115,9 +116,9 @@ function buildMenuDefs(hooks) {
     {
       title: '图像',
       items: [
-        { label: '色彩平衡…', shortcut: 'Ctrl+B', action: comingSoon('色彩平衡'), enabled: () => false },
-        { label: '颜色匹配…', action: comingSoon('颜色匹配'), enabled: () => false },
-        { label: '透视裁剪', shortcut: 'C', action: comingSoon('透视裁剪'), enabled: () => false },
+        { label: '色彩平衡…', shortcut: 'Ctrl+B', action: () => openColorBalanceDialog(), enabled: hasActive },
+        { label: '颜色匹配…', action: () => openColorMatchDialog(), enabled: hasActive },
+        { label: '透视裁剪', shortcut: 'C', action: () => toolManager.activate('perspectiveCrop'), enabled: hasActive },
         { label: '', divider: true },
         { label: '裁到非透明内容', action: () => void transformActions.cropToContent(), enabled: hasActive },
         { label: '水平镜像', action: () => void flipLayerQuickAction('x'), enabled: hasActive },
@@ -132,6 +133,7 @@ function buildMenuDefs(hooks) {
         { label: '新建图层（从文件）…', shortcut: 'Ctrl+Shift+O', action: () => void loadOtherImage(), enabled: hasDoc },
         { label: '复制图层', shortcut: 'Ctrl+J', action: () => void duplicateOrCopySelectionAction(), enabled: hasActive },
         { label: '合并选中图层', shortcut: 'Ctrl+E', action: () => void mergeSelectedLayersAction(), enabled: canMerge },
+        { label: '导出标注为独立图层', action: () => void exportAnnotationLayerAsRaster(), enabled: hasDoc },
         { label: '置为主图', action: () => void setMainLayerAction(), enabled: hasActive },
         { label: '', divider: true },
         { label: '显示 / 隐藏图层', action: () => void toggleLayerVisibilityAction(), enabled: hasActive },

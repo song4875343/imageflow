@@ -20,6 +20,11 @@ import {
   performUndo,
   saveImage,
 } from './actions.js';
+import {
+  closeColorBalanceDialog,
+  openColorBalanceDialog,
+} from './dialogs/colorBalanceDialog.js';
+import { closeColorMatchDialog } from './dialogs/colorMatchDialog.js';
 import { closeModelDialog } from './dialogs/modelDialog.js';
 import { closeSaveDialog } from './dialogs/saveDialog.js';
 import { showToast } from './toast.js';
@@ -115,6 +120,8 @@ export function initShortcuts(hooks) {
     if (e.key === 'Escape') {
       closeSaveDialog();
       closeModelDialog();
+      closeColorBalanceDialog();
+      closeColorMatchDialog();
       if (!editing) {
         toolManager.handleEscape();
       }
@@ -157,6 +164,11 @@ export function initShortcuts(hooks) {
       if (keyLower === 't') {
         e.preventDefault();
         toolManager.activate('transform');
+        return;
+      }
+      if (keyLower === 'b') {
+        e.preventDefault();
+        openColorBalanceDialog();
         return;
       }
       if (keyLower === 'j') {
@@ -259,6 +271,10 @@ export function initShortcuts(hooks) {
       } else if (keyLower === 'w') toolManager.activate('colorSelect');
       else if (keyLower === 'e') toolManager.activate('eraser');
       else if (keyLower === 'q') toolManager.activate('layerMaskBrush');
+      else if (keyLower === 'c') toolManager.activate('perspectiveCrop');
+      else if (keyLower === 'b') toolManager.activate('annotateBrush');
+      else if (keyLower === 't') toolManager.activate('text');
+      else if (keyLower === 'p') toolManager.activate('marker');
       else if (keyLower === 'h') toolManager.activate('hand');
       else if (keyLower === 'z') toolManager.activate('zoom');
     }

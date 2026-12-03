@@ -159,6 +159,12 @@
  * @property {BrushSettings} eraserBrush
  * @property {BrushSettings} maskBrush
  * @property {'hide'|'reveal'} maskBrushMode
+ * @property {number} perspectiveGridDivisions
+ * @property {'freehand'|'polyline'|'rect'|'arrow'} annotateMode
+ * @property {string} annotateColor
+ * @property {number} annotateLineWidth
+ * @property {number} textFontSize
+ * @property {number} markerNextNumber
  * @property {number} zoom
  * @property {{width: number, height: number}|null} canvasSize
  * @property {string} jobStatus
