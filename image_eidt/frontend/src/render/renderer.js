@@ -213,16 +213,21 @@ function attachCanvasOverlays() {
       return;
     }
 
+    this.cancelRequestedRender();
+    this.calcViewportBoundaries();
     this.clearContext(ctx);
+    fabric.util.setImageSmoothing(ctx, this.imageSmoothingEnabled);
+
     ctx.fillStyle = getCanvasBgColor();
     ctx.fillRect(0, 0, this.width, this.height);
 
     const vpt = this.viewportTransform || [1, 0, 0, 1, 0, 0];
     const zoom = vpt[0] || 1;
+
     ctx.save();
     ctx.transform(vpt[0], vpt[1], vpt[2], vpt[3], vpt[4], vpt[5]);
 
-    // Artboard shadow + checkerboard backing
+    // Artboard shadow + checkerboard backing (same transform as layer objects)
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
     ctx.shadowBlur = 14 / Math.max(0.1, zoom);
@@ -238,16 +243,12 @@ function attachCanvasOverlays() {
       ctx.fillRect(0, 0, state.width, state.height);
       ctx.restore();
     }
-    ctx.restore();
 
-    // Render layer objects
+    // Render layer objects inside the exact same viewportTransform
     this._renderObjects(ctx, objects);
 
     // Render artboard border + overlays in document space
-    ctx.save();
-    ctx.transform(vpt[0], vpt[1], vpt[2], vpt[3], vpt[4], vpt[5]);
     const invZoom = 1 / Math.max(0.05, zoom);
-
     ctx.strokeStyle = 'rgba(128, 128, 128, 0.45)';
     ctx.lineWidth = invZoom;
     ctx.strokeRect(0, 0, state.width, state.height);
@@ -443,6 +444,18 @@ export const renderer = {
   },
 
   /**
+   * Temporarily override a layer's rendered opacity during slider dragging.
+   * @param {string} layerId
+   * @param {number} opacity
+   */
+  setLayerPreviewOpacity(layerId, opacity) {
+    const entry = layerObjects.get(layerId);
+    if (!entry || !fabricCanvas) return;
+    entry.obj.set({ opacity: Math.max(0, Math.min(1, opacity)) });
+    fabricCanvas.requestRenderAll();
+  },
+
+  /**
    * Temporarily bind a live offscreen canvas to a layer for smooth 60fps brush/mask painting.
    * @param {string} layerId
    * @param {HTMLCanvasElement|null} previewCanvas
@@ -531,5 +544,9 @@ export const renderer = {
 
   requestRender() {
     if (fabricCanvas) fabricCanvas.requestRenderAll();
+  },
+
+  renderNow() {
+    if (fabricCanvas) fabricCanvas.renderAll();
   },
 };

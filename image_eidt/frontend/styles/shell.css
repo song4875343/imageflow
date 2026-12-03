@@ -18,6 +18,12 @@ body {
   user-select: none;
 }
 
+input,
+textarea,
+select {
+  user-select: auto;
+}
+
 #app-shell {
   display: flex;
   flex-direction: column;

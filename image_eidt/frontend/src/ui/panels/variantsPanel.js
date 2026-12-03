@@ -128,6 +128,34 @@ export function initVariantsPanel() {
   const container = document.getElementById('panel-variants');
   if (!container) return;
 
+  let sliderDragging = false;
+  let pendingRender = false;
+
+  container.addEventListener('pointerdown', (e) => {
+    const target = /** @type {HTMLElement|null} */ (e.target);
+    if (target instanceof HTMLInputElement && target.type === 'range') {
+      sliderDragging = true;
+    }
+  });
+  const endSliderDrag = () => {
+    if (!sliderDragging) return;
+    sliderDragging = false;
+    if (pendingRender) {
+      pendingRender = false;
+      render();
+    }
+  };
+  window.addEventListener('pointerup', endSliderDrag);
+  window.addEventListener('pointercancel', endSliderDrag);
+
+  const scheduleRender = () => {
+    if (sliderDragging) {
+      pendingRender = true;
+      return;
+    }
+    render();
+  };
+
   const render = () => {
     const vState = variantsStore.getState();
     const activeLayer = doc.getActiveLayer();
@@ -257,7 +285,7 @@ export function initVariantsPanel() {
   variantsStore.subscribe(
     (s) =>
       `${s.candidates.length}:${s.selectedId}:${s.fusing}:${s.comparingOriginal}:${s.preview?.backendAssetId || ''}:${s.fuseParams.method}:${s.fuseParams.align}`,
-    render
+    scheduleRender
   );
-  documentStore.subscribe((s) => `${s.revision}:${s.activeLayerId}`, render);
+  documentStore.subscribe((s) => `${s.revision}:${s.activeLayerId}`, scheduleRender);
 }

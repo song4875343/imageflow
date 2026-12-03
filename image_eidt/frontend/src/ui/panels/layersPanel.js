@@ -8,6 +8,7 @@ import {
 import { assets } from '../../core/assets.js';
 import { doc, documentStore } from '../../core/document.js';
 import { history } from '../../core/history.js';
+import { renderer } from '../../render/renderer.js';
 import {
   deleteLayerAction,
   duplicateOrCopySelectionAction,
@@ -77,7 +78,9 @@ export function initLayersPanel() {
       if (!active) return;
       const pct = Number(opSlider.value);
       opValue.textContent = `${pct}%`;
-      doc.updateLayer(active.id, { opacity: pct / 100 });
+      // Preview opacity directly on the canvas without mutating documentStore mid-drag
+      // (mutating documentStore would rebuild the panel DOM and cancel the slider drag).
+      renderer.setLayerPreviewOpacity(active.id, pct / 100);
     });
     opSlider.addEventListener('change', () => {
       if (!active) return;
@@ -85,13 +88,13 @@ export function initLayersPanel() {
       const start =
         opacityDrag && opacityDrag.layerId === active.id
           ? opacityDrag.startOpacity
-          : next;
+          : active.opacity;
       opacityDrag = null;
       if (start !== next) {
-        // Restore start first so history.execute applies clean command
-        doc.updateLayer(active.id, { opacity: start });
         const cmd = setLayerOpacityCommand(active.id, start, next);
         if (cmd) void history.execute(cmd);
+      } else {
+        renderer.clearLayerPreview(active.id);
       }
     });
 

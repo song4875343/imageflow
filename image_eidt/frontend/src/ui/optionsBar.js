@@ -49,7 +49,7 @@ function makeSegmented(items, current, onSelect) {
  * @param {number} value
  * @param {string} suffix
  * @param {(val: number) => void} onChange
- * @returns {HTMLLabelElement}
+ * @returns {{wrap: HTMLLabelElement, input: HTMLInputElement, setValue: (v: number) => void}}
  */
 function makeSlider(label, min, max, value, suffix, onChange) {
   const wrap = document.createElement('label');
@@ -69,7 +69,15 @@ function makeSlider(label, min, max, value, suffix, onChange) {
     onChange(v);
   });
   wrap.append(lbl, input, out);
-  return wrap;
+  return {
+    wrap,
+    input,
+    setValue(v) {
+      const r = Math.round(v);
+      input.value = String(r);
+      out.textContent = `${r}${suffix}`;
+    },
+  };
 }
 
 /**
@@ -199,21 +207,36 @@ function renderSelectBrushOptions(container) {
     (v) => appStore.setState({ selectionFeather: Math.max(0, Math.min(64, Math.round(v))) }),
     { min: 0, max: 64, step: 1 }
   );
-  container.append(modeSeg, sizeSlider, feather.wrap);
+  container.append(modeSeg, sizeSlider.wrap, feather.wrap);
+  return appStore.subscribe(
+    (st) => st.selectBrushSize,
+    (v) => {
+      if (document.activeElement !== sizeSlider.input) sizeSlider.setValue(v);
+    }
+  );
 }
 
 /** @param {HTMLElement} container */
 function renderColorSelectOptions(container) {
   const s = appStore.getState();
+  /** @type {ReturnType<typeof setTimeout>|null} */
+  let reapplyTimer = null;
+  const scheduleReapply = () => {
+    if (reapplyTimer) clearTimeout(reapplyTimer);
+    reapplyTimer = setTimeout(() => {
+      reapplyTimer = null;
+      const c = appStore.getState().colorSelectColor;
+      if (c) void applyColorSelection(c, 'replace');
+    }, 100);
+  };
+
   const tolSlider = makeSlider('容差', 0, 255, s.colorSelectTolerance, '', (v) => {
     appStore.setState({ colorSelectTolerance: v });
-    const c = appStore.getState().colorSelectColor;
-    if (c) void applyColorSelection(c, 'replace');
+    scheduleReapply();
   });
   const expSlider = makeSlider('外扩', 0, 8, s.colorSelectExpand, 'px', (v) => {
     appStore.setState({ colorSelectExpand: v });
-    const c = appStore.getState().colorSelectColor;
-    if (c) void applyColorSelection(c, 'replace');
+    scheduleReapply();
   });
 
   const swatch = document.createElement('span');
@@ -232,8 +255,12 @@ function renderColorSelectOptions(container) {
     void autoDetectColorSelection();
   });
 
-  container.append(tolSlider, expSlider, swatch, autoBtn);
-  return appStore.subscribe((st) => st.colorSelectColor, updateSwatch);
+  container.append(tolSlider.wrap, expSlider.wrap, swatch, autoBtn);
+  const unsub = appStore.subscribe((st) => st.colorSelectColor, updateSwatch);
+  return () => {
+    unsub();
+    if (reapplyTimer) clearTimeout(reapplyTimer);
+  };
 }
 
 /**
@@ -265,11 +292,19 @@ function renderSoftBrushOptions(container, kind) {
     container.appendChild(modeSeg);
   }
 
-  container.append(
-    makeSlider('笔宽', 4, 240, brush.size, 'px', (v) => update({ size: v })),
-    makeSlider('不透明度', 1, 100, brush.opacity * 100, '%', (v) => update({ opacity: v / 100 })),
-    makeSlider('流量', 1, 100, brush.flow * 100, '%', (v) => update({ flow: v / 100 })),
-    makeSlider('硬度', 0, 100, brush.hardness * 100, '%', (v) => update({ hardness: v / 100 }))
+  const sizeSlider = makeSlider('笔宽', 4, 240, brush.size, 'px', (v) => update({ size: v }));
+  const opSlider = makeSlider('不透明度', 1, 100, brush.opacity * 100, '%', (v) => update({ opacity: v / 100 }));
+  const flowSlider = makeSlider('流量', 1, 100, brush.flow * 100, '%', (v) => update({ flow: v / 100 }));
+  const hardSlider = makeSlider('硬度', 0, 100, brush.hardness * 100, '%', (v) => update({ hardness: v / 100 }));
+
+  container.append(sizeSlider.wrap, opSlider.wrap, flowSlider.wrap, hardSlider.wrap);
+
+  // Sync brush size in-place when changed externally via '[' / ']' keys without rebuilding DOM!
+  return appStore.subscribe(
+    (st) => (kind === 'eraser' ? st.eraserBrush.size : st.maskBrush.size),
+    (v) => {
+      if (document.activeElement !== sizeSlider.input) sizeSlider.setValue(v);
+    }
   );
 }
 
@@ -364,10 +399,10 @@ export function initOptionsBar() {
     if (toolId === 'move') renderMoveOptions(contentEl);
     else if (toolId === 'marquee') renderSelectionOpControls(contentEl);
     else if (toolId === 'lasso') renderLassoOptions(contentEl);
-    else if (toolId === 'selectBrush') renderSelectBrushOptions(contentEl);
+    else if (toolId === 'selectBrush') cleanupSub = renderSelectBrushOptions(contentEl);
     else if (toolId === 'colorSelect') cleanupSub = renderColorSelectOptions(contentEl);
-    else if (toolId === 'eraser') renderSoftBrushOptions(contentEl, 'eraser');
-    else if (toolId === 'layerMaskBrush') renderSoftBrushOptions(contentEl, 'mask');
+    else if (toolId === 'eraser') cleanupSub = renderSoftBrushOptions(contentEl, 'eraser');
+    else if (toolId === 'layerMaskBrush') cleanupSub = renderSoftBrushOptions(contentEl, 'mask');
     else if (toolId === 'transform') cleanupSub = renderTransformOptions(contentEl);
     else if (toolId === 'zoom' || toolId === 'hand') renderViewOptions(contentEl);
     else if (meta) contentEl.textContent = meta.hint;
@@ -376,7 +411,7 @@ export function initOptionsBar() {
   sync(appStore.getState().activeToolId);
   appStore.subscribe((s) => s.activeToolId, sync);
   appStore.subscribe(
-    (s) => `${s.lassoMode}:${s.maskBrushMode}:${s.eraserBrush.size}:${s.maskBrush.size}:${s.selectBrushSize}`,
+    (s) => `${s.lassoMode}:${s.maskBrushMode}`,
     () => sync(appStore.getState().activeToolId)
   );
 }
