@@ -455,11 +455,11 @@ AI 面板：描述、参考图、尺寸（自定义 W×H / 1K / 2K / 4K + 宽高
 > 每个任务完成即勾选，并在 §11 记录。任务粒度以「一次会话可完成并验证」为准。
 
 ### M0 准备
-- [ ] M0.1 `image_eidt/image_models.json` 加入 `.gitignore` 并 `git rm --cached`（**保留本地文件**）；新增 `image_models.example.json`（无 Key）；`model_config.py` 在缺少配置时从示例复制。README 写明配置方式并提醒用户轮换历史中已提交的 Key
-- [ ] M0.2 新建 `image_eidt/frontend/` 骨架（§5.1 目录、空模块、`jsconfig.json`、`vendor/fabric.min.js` 5.3.0）
-- [ ] M0.3 `app.py` 改为 url + `http_server=True` 加载 `frontend/index.html`；验证 `window.pywebview.api` 与 ES 模块导入可用（§5.4 验证点）
-- [ ] M0.4 `get_roomspace_html` API + 前端 iframe 运行时加载；「图片编辑 / 空间设计」切换可用
-- [ ] M0.5 在 §10 的类型检查命令下骨架零错误；`uv run python -m unittest discover tests` 通过
+- [x] M0.1 `image_eidt/image_models.json` 加入 `.gitignore` 并 `git rm --cached`（**保留本地文件**）；新增 `image_models.example.json`（无 Key）；`model_config.py` 在缺少配置时从示例复制。README 写明配置方式并提醒用户轮换历史中已提交的 Key
+- [x] M0.2 新建 `image_eidt/frontend/` 骨架（§5.1 目录、空模块、`jsconfig.json`、`vendor/fabric.min.js` 5.3.0）
+- [x] M0.3 `app.py` 改为 url + `http_server=True` 加载 `frontend/index.html`；验证 `window.pywebview.api` 与 ES 模块导入可用（§5.4 验证点）
+- [x] M0.4 `get_roomspace_html` API + 前端 iframe 运行时加载；「图片编辑 / 空间设计」切换可用
+- [x] M0.5 在 §10 的类型检查命令下骨架零错误；`uv run python -m unittest discover tests` 通过
 - 验收：双击 `启动图片微调.bat` 打开新外壳（空画布 + 菜单 / 工具栏 / 面板 / 状态栏占位），EROOM 可切换
 
 ### M1 内核
@@ -540,6 +540,11 @@ uv run python image_eidt/app.py
 | 日期 | 任务 | 执行者 | 内容 / 遗留问题 |
 |---|---|---|---|
 | 2026-12-03 | 计划 | Devin | 创建分支 `redesign/ps-shell`，编写本计划；基线测试 14 个通过；Node v22.17.1 可用于开发期类型检查 |
+| 2026-12-03 | M0.1 | Antigravity | `image_models.json` 已加入 `.gitignore` 并 `git rm --cached`（保留本地文件）；新增 `image_models.example.json`、`image_eidt/core/model_config.py`（缺少配置时自动复制示例，兼容层保留在 `image_edit.py`）和 `tests/test_model_config.py`；更新 README 配置与密钥轮换提醒；unittest 15/15 通过 |
+| 2026-12-03 | M0.2 | Antigravity | 创建 `image_eidt/frontend/` 完整目录骨架（§5.1 全部模块）、`jsconfig.json`、`src/fabric-globals.d.ts`、`styles/`、`icons/icons.js`、壳层 UI 与 `vendor/fabric.min.js` 5.3.0 |
+| 2026-12-03 | M0.3 | Antigravity | `app.py` 改为 `url=frontend/index.html` + `http_server=True`（支持 `IMAGEFLOW_DEBUG`）；实测 pywebview WebView2 下原生 ES 模块导入、`fabric 5.3.0` 与 `window.pywebview.api` 全部正常，无需回退方案 |
+| 2026-12-03 | M0.4 | Antigravity | `ImageEditorAPI` 新增 `get_roomspace_html()`；`ui/shell.js` 实现按需写入 `#roomspace-frame` `srcdoc`、主题/面板同步及 `roomspace-*` 消息桥接，实测「图片编辑 / 空间设计」切换正常（`srcdoc` 549 KB） |
+| 2026-12-03 | M0.5 | Antigravity | `tsc -p image_eidt/frontend/jsconfig.json --noEmit` 零错误；`unittest` 15/15 通过；M0 阶段全部完成，下一步进入 M1.1 |
 
 ---
 

@@ -97,7 +97,8 @@ python image_eidt/app.py
 
 ## 模型配置
 
-- `image_eidt/image_models.json`：图片编辑用 AI 模型列表，字段为 `id / model / provider / baseurl / key`，可在应用内「专家」面板添加、修改、删除。
+- `image_eidt/image_models.example.json`：示例配置文件（不含真实 Key，随仓库提交）。
+- `image_eidt/image_models.json`：本地实际使用的 AI 模型配置，已加入 `.gitignore` 不再入库。首次启动或缺少该文件时，应用会自动从 `image_models.example.json` 复制生成；可手动编辑填入真实 `baseurl` 和 `key`，或在应用内「模型管理」界面添加、修改、删除。
 - `roomspace/public/models.json`：空间模型列表，字段为 `id / name / width / depth / height / walls / windows / doors / zones / editor / cameraPresets` 等，可在应用内新增、导入、另存或写入系统。
 
 ### 生成方式：API 模式 / WebBridge 模式
@@ -116,5 +117,5 @@ python image_eidt/app.py
 
 ## 安全提醒
 
-`image_eidt/image_models.json` 中包含真实的 API Key，请勿将该文件提交到公开仓库或分享给他人；建议改为仅保留本地使用，必要时在提交前脱敏或加入 `.gitignore`。
+`image_eidt/image_models.json` 中包含真实的 API Key，已从 Git 跟踪中移除并加入 `.gitignore`（保留本地文件），切勿再强制提交或分享该文件。如果此前已在 Git 历史中提交过包含真实 Key 的 `image_models.json`，请尽快前往对应服务商后台**轮换/吊销历史中已暴露的 API Key**。
 

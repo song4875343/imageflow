@@ -1,0 +1,118 @@
+// @ts-check
+
+/** @typedef {'raster'|'reference'|'generated'|'fused'|'annotation'|'text'} LayerKind */
+
+/**
+ * @typedef LayerTransform
+ * @property {number} x
+ * @property {number} y
+ * @property {number} scaleX
+ * @property {number} scaleY
+ * @property {number} angle
+ * @property {boolean} flipX
+ * @property {boolean} flipY
+ */
+
+/**
+ * @typedef {'original'|'color_light'|'confidence'|'multiband'} FuseMethod
+ */
+
+/**
+ * @typedef FuseParams
+ * @property {FuseMethod} method
+ * @property {number} feather
+ * @property {number} toneStrength
+ * @property {boolean} align
+ */
+
+/**
+ * @typedef Box
+ * @property {number} x
+ * @property {number} y
+ * @property {number} w
+ * @property {number} h
+ */
+
+/**
+ * @typedef FuseInfo
+ * @property {string} rawAssetId
+ * @property {string} baseAssetId
+ * @property {Box} box
+ * @property {string} selectionAssetId
+ * @property {FuseParams} params
+ */
+
+/**
+ * @typedef Layer
+ * @property {string} id
+ * @property {LayerKind} kind
+ * @property {string} name
+ * @property {string|null} assetId
+ * @property {LayerTransform} transform
+ * @property {boolean} visible
+ * @property {boolean} locked
+ * @property {number} opacity
+ * @property {string|null} maskAssetId
+ * @property {FuseInfo|null} fuse
+ * @property {object|null} vector
+ */
+
+/**
+ * @typedef ToolPointerEvent
+ * @property {number} x
+ * @property {number} y
+ * @property {number} screenX
+ * @property {number} screenY
+ * @property {number} button
+ * @property {boolean} shiftKey
+ * @property {boolean} altKey
+ * @property {boolean} ctrlKey
+ * @property {PointerEvent|MouseEvent} originalEvent
+ */
+
+/**
+ * @typedef Tool
+ * @property {string} id
+ * @property {string} label
+ * @property {string} key
+ * @property {string} icon
+ * @property {string} cursor
+ * @property {() => string} hint
+ * @property {() => boolean} [enabled]
+ * @property {() => void} activate
+ * @property {() => void} deactivate
+ * @property {(e: ToolPointerEvent) => void} [pointerDown]
+ * @property {(e: ToolPointerEvent) => void} [pointerMove]
+ * @property {(e: ToolPointerEvent) => void} [pointerUp]
+ * @property {(e: KeyboardEvent) => boolean} [keyDown]
+ * @property {() => void} [commit]
+ * @property {() => void} [cancel]
+ */
+
+/**
+ * @typedef Command
+ * @property {string} label
+ * @property {() => void|Promise<void>} do
+ * @property {() => void|Promise<void>} undo
+ */
+
+/**
+ * @typedef {'editor'|'roomspace'} WorkspaceMode
+ */
+
+/**
+ * @typedef {'dark'|'light'} ThemeMode
+ */
+
+/**
+ * @typedef AppState
+ * @property {WorkspaceMode} workspace
+ * @property {ThemeMode} theme
+ * @property {boolean} panelsVisible
+ * @property {string} activeToolId
+ * @property {number} zoom
+ * @property {{width: number, height: number}|null} canvasSize
+ * @property {string} jobStatus
+ */
+
+export {};

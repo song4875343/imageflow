@@ -1,0 +1,14 @@
+{
+  "current_model": "example::gpt-image-1",
+  "models": [
+    {
+      "id": "example::gpt-image-1",
+      "model": "gpt-image-1",
+      "provider": "example",
+      "baseurl": "https://api.example.com/v1",
+      "key": "YOUR_API_KEY_HERE"
+    }
+  ],
+  "generation_mode": "api",
+  "webridge_site": "gemini"
+}

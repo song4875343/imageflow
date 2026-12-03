@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import logging
+import os
 import subprocess
 import threading
 import uuid
@@ -834,6 +835,13 @@ class ImageEditorAPI:
         except Exception as exc:
             return json.dumps({"error": str(exc)}, ensure_ascii=False)
 
+    def get_roomspace_html(self):
+        try:
+            return json.dumps({"html": _build_roomspace_html()}, ensure_ascii=False)
+        except Exception as exc:
+            logger.exception("get_roomspace_html failed")
+            return json.dumps({"error": str(exc)}, ensure_ascii=False)
+
 
 _ROOMSPACE_ROOT = Path(__file__).resolve().parent.parent / "roomspace"
 _THREE_VERSION = "0.162.0"
@@ -1138,38 +1146,26 @@ def _build_roomspace_html():
     )
 
 
+FRONTEND_DIR = Path(__file__).resolve().parent / "frontend"
+
+
 def main():
     api = ImageEditorAPI()
-    index_html = (Path(__file__).with_name("index.html")).read_text(encoding="utf-8")
-    # 颜色选区算法单独维护在 color_selection.js；pywebview 以字符串方式加载页面，
-    # 相对路径的 <script src> 不可靠，这里读取后内联进最终 HTML。
-    color_select_tag = '<script src="color_selection.js"></script>'
-    if color_select_tag in index_html:
-        color_selection_path = Path(__file__).with_name("color_selection.js")
-        color_selection_js = color_selection_path.read_text(encoding="utf-8")
-        index_html = index_html.replace(
-            color_select_tag, "<script>\n" + color_selection_js + "\n</script>"
-        )
-    # 颜色匹配算法同样独立维护在 color_match.js，这里一并内联。
-    color_match_tag = '<script src="color_match.js"></script>'
-    if color_match_tag in index_html:
-        color_match_path = Path(__file__).with_name("color_match.js")
-        color_match_js = color_match_path.read_text(encoding="utf-8")
-        index_html = index_html.replace(
-            color_match_tag, "<script>\n" + color_match_js + "\n</script>"
-        )
-    roomspace_html = _build_roomspace_html()
-    placeholder = 'const ROOMSPACE_SRCDOC = "";'
-    roomspace_js = json.dumps(roomspace_html, ensure_ascii=True).replace("</", "<\\/")
-    if placeholder in index_html:
-        index_html = index_html.replace(
-            placeholder, "const ROOMSPACE_SRCDOC = " + roomspace_js + ";"
-        )
+    index_path = FRONTEND_DIR / "index.html"
+    debug = str(os.environ.get("IMAGEFLOW_DEBUG", "")).strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
     window = webview.create_window(
-        "图片编辑", html=index_html, js_api=api, width=1440, height=900
+        "图片编辑",
+        url=str(index_path),
+        js_api=api,
+        width=1440,
+        height=900,
     )
     api._window = window
-    webview.start(debug=False)
+    webview.start(http_server=True, debug=debug)
 
 
 if __name__ == "__main__":

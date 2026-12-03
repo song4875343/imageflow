@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>图片编辑</title>
+  <link rel="stylesheet" href="styles/tokens.css" />
+  <link rel="stylesheet" href="styles/shell.css" />
+  <link rel="stylesheet" href="styles/components.css" />
+</head>
+<body data-theme="dark">
+  <div id="app-shell">
+    <header id="menubar">
+      <nav class="menubar-menus" id="menubar-menus" aria-label="主菜单"></nav>
+      <div class="menubar-right">
+        <div class="workspace-switcher" role="tablist" aria-label="工作区切换">
+          <button type="button" class="workspace-tab active" data-workspace="editor" role="tab" aria-selected="true">图片编辑</button>
+          <button type="button" class="workspace-tab" data-workspace="roomspace" role="tab" aria-selected="false">空间设计</button>
+        </div>
+        <button type="button" class="icon-btn" id="theme-toggle-btn" title="切换深浅主题" aria-label="切换深浅主题"></button>
+      </div>
+    </header>
+
+    <div id="options-bar">
+      <span class="options-tool-title" id="options-tool-title">移动</span>
+      <div class="options-content" id="options-content">当前工具参数占位（M1 接入）</div>
+    </div>
+
+    <main id="workspace-body">
+      <div id="editor-workspace">
+        <aside id="toolbar" aria-label="工具栏"></aside>
+
+        <section id="canvas-stage" aria-label="画布">
+          <div id="toast-container" aria-live="polite"></div>
+          <div id="canvas-empty">
+            <h2>图片编辑画布</h2>
+            <p>新架构外壳已就绪 · M1 将接入画布与图层操作</p>
+          </div>
+          <canvas id="editor-canvas" hidden></canvas>
+        </section>
+
+        <aside id="right-sidebar" aria-label="面板">
+          <section class="panel-section" data-panel="layers">
+            <div class="panel-header"><span>图层</span><span class="panel-chevron">▾</span></div>
+            <div class="panel-body" id="panel-layers">
+              <div class="panel-placeholder">暂无图层（M1 接入图层列表、缩略图、拖拽排序）</div>
+            </div>
+          </section>
+          <section class="panel-section" data-panel="ai">
+            <div class="panel-header"><span>AI 生成</span><span class="panel-chevron">▾</span></div>
+            <div class="panel-body" id="panel-ai">
+              <div class="panel-placeholder">局部修改 / 全图替换（M3 接入）</div>
+            </div>
+          </section>
+          <section class="panel-section" data-panel="variants">
+            <div class="panel-header"><span>候选与融回</span><span class="panel-chevron">▾</span></div>
+            <div class="panel-body" id="panel-variants">
+              <div class="panel-placeholder">候选对比与融回参数调节（M3 接入）</div>
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      <div id="roomspace-workspace">
+        <iframe id="roomspace-frame" title="空间设计"></iframe>
+      </div>
+    </main>
+
+    <footer id="statusbar">
+      <div class="statusbar-left">
+        <span id="status-hint">拖动移动 · 方向键 1px · Shift+方向键 10px</span>
+      </div>
+      <div class="statusbar-right">
+        <span class="statusbar-pill" id="status-zoom">100%</span>
+        <span class="statusbar-pill" id="status-size">—</span>
+        <span class="statusbar-pill" id="status-job">就绪</span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="vendor/fabric.min.js"></script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
