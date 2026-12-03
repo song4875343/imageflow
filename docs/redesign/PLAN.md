@@ -463,13 +463,13 @@ AI 面板：描述、参考图、尺寸（自定义 W×H / 1K / 2K / 4K + 宽高
 - 验收：双击 `启动图片微调.bat` 打开新外壳（空画布 + 菜单 / 工具栏 / 面板 / 状态栏占位），EROOM 可切换
 
 ### M1 内核
-- [ ] M1.1 `state/store.js`、`core/document.js`、`core/layer.js`、`core/assets.js`
-- [ ] M1.2 `core/history.js`（命令模式）+ `commands/layerCommands.js` 基础命令（添加/删除/排序/显隐/锁定/置为主图）
-- [ ] M1.3 `render/viewport.js` + `render/renderer.js`（document → fabric 同步，单向数据流）
-- [ ] M1.4 `tools/Tool.js`、`tools/toolManager.js`、`tools/hand.js`、`tools/zoom.js`、`tools/move.js`
-- [ ] M1.5 `bridge/pyapi.js` + `api/image_store.py` + `asset_*` API
-- [ ] M1.6 打开主图 / 加载其他图 / 保存两种方式
-- [ ] M1.7 `ui/shell.js`、`toolbar.js`、`optionsBar.js`、`statusBar.js`、`toast.js`、`shortcuts.js`、`panels/layersPanel.js`（列表、缩略图、拖拽排序、👁🔒⭐）
+- [x] M1.1 `state/store.js`、`core/document.js`、`core/layer.js`、`core/assets.js`
+- [x] M1.2 `core/history.js`（命令模式）+ `commands/layerCommands.js` 基础命令（添加/删除/排序/显隐/锁定/置为主图）
+- [x] M1.3 `render/viewport.js` + `render/renderer.js`（document → fabric 同步，单向数据流）
+- [x] M1.4 `tools/Tool.js`、`tools/toolManager.js`、`tools/hand.js`、`tools/zoom.js`、`tools/move.js`
+- [x] M1.5 `bridge/pyapi.js` + `api/image_store.py` + `asset_*` API
+- [x] M1.6 打开主图 / 加载其他图 / 保存两种方式
+- [x] M1.7 `ui/shell.js`、`toolbar.js`、`optionsBar.js`、`statusBar.js`、`toast.js`、`shortcuts.js`、`panels/layersPanel.js`（列表、缩略图、拖拽排序、👁🔒⭐）
 - 验收：能打开图片、加载多图、移动、缩放平移、调整顺序、撤销重做、保存
 
 ### M2 PS 基础
@@ -545,6 +545,8 @@ uv run python image_eidt/app.py
 | 2026-12-03 | M0.3 | Antigravity | `app.py` 改为 `url=frontend/index.html` + `http_server=True`（支持 `IMAGEFLOW_DEBUG`）；实测 pywebview WebView2 下原生 ES 模块导入、`fabric 5.3.0` 与 `window.pywebview.api` 全部正常，无需回退方案 |
 | 2026-12-03 | M0.4 | Antigravity | `ImageEditorAPI` 新增 `get_roomspace_html()`；`ui/shell.js` 实现按需写入 `#roomspace-frame` `srcdoc`、主题/面板同步及 `roomspace-*` 消息桥接，实测「图片编辑 / 空间设计」切换正常（`srcdoc` 549 KB） |
 | 2026-12-03 | M0.5 | Antigravity | `tsc -p image_eidt/frontend/jsconfig.json --noEmit` 零错误；`unittest` 15/15 通过；M0 阶段全部完成，下一步进入 M1.1 |
+| 2026-12-03 | M1.1–M1.4 | Antigravity | 完成文档模型 `core/document.js`、`layer.js`、`assets.js`、`raster.js`（自动裁透明边距缩略图）、`export.js`；命令式撤销重做 `core/history.js`（100 步、同步命令同 tick 入栈）与 `commands/layerCommands.js`；单向数据流 `render/viewport.js` + `render/renderer.js`（仅此处接触 fabric，滚轮不丢选中，棋盘格透明底）；`ToolManager` + `move`（拖动/微移/对齐/自动选择）/ `hand`（空格临时抓手+中键平移）/ `zoom` |
+| 2026-12-03 | M1.5–M1.7 | Antigravity | 新增线程安全 LRU `image_eidt/api/image_store.py` 与 `asset_put`/`asset_get`/`asset_drop` API 及单测 `tests/test_image_store.py`；接入打开主图/加载其他图/保存选中图层与可见融合图/`saveDialog.js`/EROOM 导入；完成下拉菜单、选项栏、图层面板（缩略图/拖拽排序/👁🔒⭐/不透明度）与快捷键分发。`tsc --noEmit` 零错误，`unittest` 19/19 通过，WebView2 端到端冒烟通过；下一步进入 M2.1 |
 
 ---
 

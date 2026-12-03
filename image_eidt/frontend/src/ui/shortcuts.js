@@ -1,5 +1,19 @@
 // @ts-check
 
+import { viewport } from '../render/viewport.js';
+import { appStore } from '../state/store.js';
+import { toolManager } from '../tools/toolManager.js';
+import {
+  deleteLayerAction,
+  loadOtherImage,
+  openMainImage,
+  performRedo,
+  performUndo,
+  saveImage,
+} from './actions.js';
+import { closeSaveDialog } from './dialogs/saveDialog.js';
+import { showToast } from './toast.js';
+
 /**
  * Single source of truth for tool definitions & keyboard shortcuts (§6.2).
  * @typedef {{id: string, group: string, label: string, key: string, icon: string, hint: string}} ToolMeta
@@ -29,4 +43,140 @@ export const TOOL_LIST = [
  */
 export function getToolMeta(id) {
   return TOOL_LIST.find((t) => t.id === id);
+}
+
+/**
+ * @param {EventTarget|null} target
+ * @returns {boolean}
+ */
+function isEditableTarget(target) {
+  const el = /** @type {HTMLElement|null} */ (target);
+  if (!el) return false;
+  return (
+    el.tagName === 'INPUT' ||
+    el.tagName === 'TEXTAREA' ||
+    el.tagName === 'SELECT' ||
+    el.isContentEditable
+  );
+}
+
+/**
+ * Install global keyboard shortcuts (§6.2 & §6.3).
+ * @param {{togglePanels: () => void}} hooks
+ */
+export function initShortcuts(hooks) {
+  let spaceHeld = false;
+
+  window.addEventListener('keydown', (e) => {
+    if (appStore.getState().workspace !== 'editor') return;
+
+    const editing = isEditableTarget(e.target);
+    const ctrl = e.ctrlKey || e.metaKey;
+    const keyLower = e.key.toLowerCase();
+
+    if (e.key === 'Escape') {
+      closeSaveDialog();
+      if (!editing) {
+        toolManager.handleEscape();
+      }
+      return;
+    }
+
+    if (editing) return;
+
+    // Ctrl / Meta combos
+    if (ctrl) {
+      if (keyLower === 'o') {
+        e.preventDefault();
+        if (e.shiftKey) void loadOtherImage();
+        else void openMainImage();
+        return;
+      }
+      if (keyLower === 's') {
+        e.preventDefault();
+        if (e.shiftKey) void saveImage('composite');
+        else void saveImage('selected');
+        return;
+      }
+      if (keyLower === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) void performRedo();
+        else void performUndo();
+        return;
+      }
+      if (keyLower === 'y') {
+        e.preventDefault();
+        void performRedo();
+        return;
+      }
+      if (e.key === '0') {
+        e.preventDefault();
+        viewport.fitToScreen();
+        return;
+      }
+      if (e.key === '1') {
+        e.preventDefault();
+        viewport.reset100();
+        return;
+      }
+      return;
+    }
+
+    if (e.key === 'Tab' && !e.altKey) {
+      e.preventDefault();
+      hooks.togglePanels();
+      return;
+    }
+
+    if (e.code === 'Space' && !e.altKey) {
+      e.preventDefault();
+      if (!spaceHeld) {
+        spaceHeld = true;
+        toolManager.pushTemporary('hand');
+      }
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      toolManager.handleEnter();
+      return;
+    }
+
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      void deleteLayerAction();
+      return;
+    }
+
+    if (e.key === '?') {
+      showToast('V 移动 · H 抓手 · Z 缩放 · 空格平移 · Ctrl+O 打开 · Ctrl+S 保存 · Ctrl+Z 撤销', 'info');
+      return;
+    }
+
+    // Forward to active tool first (e.g. arrow key nudges in MoveTool)
+    if (toolManager.handleKeyDown(e)) {
+      return;
+    }
+
+    // Single-key tool switches
+    if (!e.altKey) {
+      if (keyLower === 'v') toolManager.activate('move');
+      else if (keyLower === 'h') toolManager.activate('hand');
+      else if (keyLower === 'z') toolManager.activate('zoom');
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space' && spaceHeld) {
+      spaceHeld = false;
+      toolManager.popTemporary();
+    }
+  });
+
+  window.addEventListener('blur', () => {
+    if (spaceHeld) {
+      spaceHeld = false;
+      toolManager.popTemporary();
+    }
+  });
 }

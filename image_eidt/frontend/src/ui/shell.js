@@ -1,9 +1,17 @@
 // @ts-check
 
 import { callPyApi, hasPyApi } from '../bridge/pyapi.js';
+import { renderer } from '../render/renderer.js';
 import { appStore } from '../state/store.js';
+import { HandTool } from '../tools/hand.js';
+import { MoveTool } from '../tools/move.js';
+import { toolManager } from '../tools/toolManager.js';
+import { ZoomTool } from '../tools/zoom.js';
+import { openMainImage, openMainImageFromDataUrl } from './actions.js';
 import { initMenubar } from './menubar.js';
 import { initOptionsBar } from './optionsBar.js';
+import { initLayersPanel } from './panels/layersPanel.js';
+import { initShortcuts } from './shortcuts.js';
 import { initStatusBar } from './statusBar.js';
 import { initTheme } from './theme.js';
 import { showToast } from './toast.js';
@@ -127,14 +135,9 @@ function bindRoomspaceBridge() {
       return;
     }
 
-    if (data.type === 'roomspace-export') {
+    if (data.type === 'roomspace-export' && typeof data.imageData === 'string') {
       setWorkspace('editor');
-      const width = Number(data.width) || 0;
-      const height = Number(data.height) || 0;
-      showToast(
-        `已接收空间设计输出（${width}×${height}），画布加载将在 M1 接入`,
-        'success'
-      );
+      await openMainImageFromDataUrl(data.imageData, '空间设计输出');
       return;
     }
 
@@ -182,14 +185,44 @@ function bindRoomspaceBridge() {
   });
 }
 
+function registerCoreTools() {
+  toolManager.register(new MoveTool());
+  toolManager.register(new HandTool());
+  toolManager.register(new ZoomTool());
+}
+
 export async function initShell() {
-  initMenubar();
+  const togglePanels = () => setPanelsVisible(!appStore.getState().panelsVisible);
+
+  registerCoreTools();
+
+  const stage = document.getElementById('canvas-stage');
+  const canvasEl = /** @type {HTMLCanvasElement|null} */ (
+    document.getElementById('editor-canvas')
+  );
+  if (stage && canvasEl) {
+    renderer.init(stage, canvasEl, {
+      onPointerDown: (e) => toolManager.handlePointerDown(e),
+      onPointerMove: (e) => toolManager.handlePointerMove(e),
+      onPointerUp: (e) => toolManager.handlePointerUp(e),
+    });
+  }
+
+  initMenubar({ togglePanels });
   initToolbar();
   initOptionsBar();
   initStatusBar();
+  initLayersPanel();
+  initShortcuts({ togglePanels });
   bindPanelCollapsibles();
   bindRoomspaceBridge();
   await initTheme();
+
+  toolManager.activate('move');
+
+  document.getElementById('empty-open-btn')?.addEventListener('click', () => {
+    void openMainImage();
+  });
 
   document.querySelectorAll('.workspace-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
@@ -198,21 +231,6 @@ export async function initShell() {
         setWorkspace(target);
       }
     });
-  });
-
-  window.addEventListener('keydown', (event) => {
-    const target = /** @type {HTMLElement|null} */ (event.target);
-    const isInput =
-      target &&
-      (target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.isContentEditable);
-    if (isInput) return;
-
-    if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      event.preventDefault();
-      setPanelsVisible(!appStore.getState().panelsVisible);
-    }
   });
 
   setWorkspace('editor');

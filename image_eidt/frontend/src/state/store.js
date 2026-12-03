@@ -61,9 +61,15 @@ const initialAppState = {
   theme: 'dark',
   panelsVisible: true,
   activeToolId: 'move',
+  toolHint: '拖动移动 · 方向键 1px · Shift+方向键 10px',
+  autoSelectLayer: false,
   zoom: 1,
   canvasSize: null,
   jobStatus: '就绪',
+  canUndo: false,
+  canRedo: false,
+  undoLabel: '',
+  redoLabel: '',
 };
 
 export const appStore = createStore(initialAppState);

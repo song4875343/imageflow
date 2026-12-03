@@ -1,7 +1,6 @@
 // @ts-check
 
 import { appStore } from '../state/store.js';
-import { getToolMeta } from './shortcuts.js';
 
 export function initStatusBar() {
   const hintEl = document.getElementById('status-hint');
@@ -9,11 +8,9 @@ export function initStatusBar() {
   const sizeEl = document.getElementById('status-size');
   const jobEl = document.getElementById('status-job');
 
-  /** @param {string} toolId */
-  const renderHint = (toolId) => {
-    if (!hintEl) return;
-    const meta = getToolMeta(toolId);
-    hintEl.textContent = meta ? meta.hint : '';
+  /** @param {string} hint */
+  const renderHint = (hint) => {
+    if (hintEl) hintEl.textContent = hint;
   };
 
   /** @param {number} zoom */
@@ -33,12 +30,12 @@ export function initStatusBar() {
   };
 
   const state = appStore.getState();
-  renderHint(state.activeToolId);
+  renderHint(state.toolHint);
   renderZoom(state.zoom);
   renderSize(state.canvasSize);
   renderJob(state.jobStatus);
 
-  appStore.subscribe((s) => s.activeToolId, renderHint);
+  appStore.subscribe((s) => s.toolHint, renderHint);
   appStore.subscribe((s) => s.zoom, renderZoom);
   appStore.subscribe((s) => s.canvasSize, renderSize);
   appStore.subscribe((s) => s.jobStatus, renderJob);

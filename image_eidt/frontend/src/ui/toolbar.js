@@ -2,6 +2,7 @@
 
 import { ICONS } from '../../icons/icons.js';
 import { appStore } from '../state/store.js';
+import { toolManager } from '../tools/toolManager.js';
 import { TOOL_LIST } from './shortcuts.js';
 
 export function initToolbar() {
@@ -21,15 +22,19 @@ export function initToolbar() {
     }
     lastGroup = tool.group;
 
+    const implemented = toolManager.has(tool.id);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'tool-btn';
     btn.dataset.toolId = tool.id;
-    btn.title = `${tool.label}（${tool.key}）`;
+    btn.disabled = !implemented;
+    btn.title = implemented
+      ? `${tool.label}（${tool.key}）`
+      : `${tool.label}（${tool.key}）· 后续里程碑接入`;
     btn.setAttribute('aria-label', btn.title);
     btn.innerHTML = ICONS[tool.icon] || '';
     btn.addEventListener('click', () => {
-      appStore.setState({ activeToolId: tool.id });
+      toolManager.activate(tool.id);
     });
     container.appendChild(btn);
     buttons.set(tool.id, btn);

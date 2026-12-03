@@ -95,6 +95,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+from api.image_store import ImageStore
 from image_edit import (
     add_image_model,
     update_image_model,
@@ -131,6 +132,30 @@ class ImageEditorAPI:
         self.image = None
         self.image_path = None
         self._cancel_events = {}
+        self._image_store = ImageStore()
+
+    def asset_put(self, image_data):
+        try:
+            meta = self._image_store.put_data_url(image_data)
+            return json.dumps(meta, ensure_ascii=False)
+        except Exception as exc:
+            return json.dumps({"error": str(exc)}, ensure_ascii=False)
+
+    def asset_get(self, asset_id):
+        try:
+            image_data = self._image_store.get_data_url(asset_id)
+            if image_data is None:
+                return json.dumps({"error": f"未找到图像资产: {asset_id}"}, ensure_ascii=False)
+            return json.dumps({"imageData": image_data}, ensure_ascii=False)
+        except Exception as exc:
+            return json.dumps({"error": str(exc)}, ensure_ascii=False)
+
+    def asset_drop(self, asset_ids):
+        try:
+            removed = self._image_store.drop(asset_ids)
+            return json.dumps({"ok": True, "removed": removed}, ensure_ascii=False)
+        except Exception as exc:
+            return json.dumps({"error": str(exc)}, ensure_ascii=False)
 
     def open_image(self):
         result = self._window.create_file_dialog(
@@ -145,7 +170,12 @@ class ImageEditorAPI:
         path = Path(result[0])
         self.image = Image.open(path).convert("RGBA")
         self.image_path = path
-        return self.get_slide_data()
+        stored = self._image_store.put(self.image)
+        payload = json.loads(self.get_slide_data())
+        payload["assetId"] = stored["assetId"]
+        payload["name"] = path.name
+        payload["path"] = str(path)
+        return json.dumps(payload, ensure_ascii=False)
 
     def load_other_image(self):
         """Pick a secondary image and return it as a data URL for the preview bar."""
@@ -161,12 +191,15 @@ class ImageEditorAPI:
                 return json.dumps({"cancelled": True})
             path = Path(result[0])
             image = Image.open(path).convert("RGBA")
+            stored = self._image_store.put(image)
             return json.dumps(
                 {
                     "data_url": _data_url(image),
                     "width": image.width,
                     "height": image.height,
                     "path": str(path),
+                    "name": path.name,
+                    "assetId": stored["assetId"],
                 },
                 ensure_ascii=False,
             )
@@ -180,13 +213,17 @@ class ImageEditorAPI:
             image = Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGBA")
             self.image = image
             self.image_path = None
-            return self.get_slide_data()
+            stored = self._image_store.put(image)
+            payload = json.loads(self.get_slide_data())
+            payload["assetId"] = stored["assetId"]
+            payload["name"] = "空间设计输出"
+            return json.dumps(payload, ensure_ascii=False)
         except Exception as exc:
             return json.dumps({"error": str(exc)}, ensure_ascii=False)
 
     def save_image(self, image_data):
-        if self.image is None:
-            return json.dumps({"error": "请先打开图片"}, ensure_ascii=False)
+        if not image_data:
+            return json.dumps({"error": "没有可保存的图片内容"}, ensure_ascii=False)
         try:
             encoded = str(image_data).split(",", 1)[-1]
             image = Image.open(io.BytesIO(base64.b64decode(encoded)))

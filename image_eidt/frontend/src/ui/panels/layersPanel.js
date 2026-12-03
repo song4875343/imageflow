@@ -1,3 +1,267 @@
 // @ts-check
 
-export {};
+import { ICONS } from '../../../icons/icons.js';
+import {
+  reorderLayerCommand,
+  setLayerOpacityCommand,
+} from '../../commands/layerCommands.js';
+import { assets } from '../../core/assets.js';
+import { doc, documentStore } from '../../core/document.js';
+import { history } from '../../core/history.js';
+import {
+  deleteLayerAction,
+  loadOtherImage,
+  setMainLayerAction,
+  toggleLayerLockAction,
+  toggleLayerVisibilityAction,
+} from '../actions.js';
+
+/** @type {string|null} */
+let draggingLayerId = null;
+
+/** @type {{layerId: string, startOpacity: number}|null} */
+let opacityDrag = null;
+
+/**
+ * @param {import('../../types.js').LayerKind} kind
+ * @returns {string}
+ */
+function kindLabel(kind) {
+  if (kind === 'reference') return '参考图';
+  if (kind === 'generated') return '生成图';
+  if (kind === 'fused') return '融合图层';
+  if (kind === 'annotation') return '标注';
+  if (kind === 'text') return '文字';
+  return '位图';
+}
+
+export function initLayersPanel() {
+  const container = document.getElementById('panel-layers');
+  if (!container) return;
+
+  const render = () => {
+    const state = documentStore.getState();
+    container.innerHTML = '';
+
+    if (state.layers.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'panel-placeholder';
+      empty.textContent = '尚未打开图片，按 Ctrl+O 打开主图。';
+      container.appendChild(empty);
+      return;
+    }
+
+    const active = doc.getActiveLayer();
+
+    // Opacity control for active layer
+    const controls = document.createElement('div');
+    controls.className = 'layers-controls';
+    const opLabel = document.createElement('span');
+    opLabel.textContent = '不透明度';
+    const opSlider = document.createElement('input');
+    opSlider.type = 'range';
+    opSlider.min = '0';
+    opSlider.max = '100';
+    opSlider.value = String(Math.round((active ? active.opacity : 1) * 100));
+    opSlider.disabled = !active;
+    const opValue = document.createElement('span');
+    opValue.textContent = `${opSlider.value}%`;
+
+    opSlider.addEventListener('pointerdown', () => {
+      if (!active) return;
+      opacityDrag = { layerId: active.id, startOpacity: active.opacity };
+    });
+    opSlider.addEventListener('input', () => {
+      if (!active) return;
+      const pct = Number(opSlider.value);
+      opValue.textContent = `${pct}%`;
+      doc.updateLayer(active.id, { opacity: pct / 100 });
+    });
+    opSlider.addEventListener('change', () => {
+      if (!active) return;
+      const next = Number(opSlider.value) / 100;
+      const start =
+        opacityDrag && opacityDrag.layerId === active.id
+          ? opacityDrag.startOpacity
+          : next;
+      opacityDrag = null;
+      if (start !== next) {
+        // Restore start first so history.execute applies clean command
+        doc.updateLayer(active.id, { opacity: start });
+        const cmd = setLayerOpacityCommand(active.id, start, next);
+        if (cmd) void history.execute(cmd);
+      }
+    });
+
+    controls.append(opLabel, opSlider, opValue);
+    container.appendChild(controls);
+
+    // Layer rows displayed top-to-bottom (reverse of z-order array)
+    const list = document.createElement('div');
+    list.className = 'layers-list';
+
+    const reversed = state.layers.slice().reverse();
+    for (const layer of reversed) {
+      const isMain = layer.id === state.mainLayerId;
+      const isActive = layer.id === state.activeLayerId;
+      const isSelected = state.selectedLayerIds.includes(layer.id);
+
+      const row = document.createElement('div');
+      row.className = 'layer-row';
+      if (isActive) row.classList.add('active');
+      else if (isSelected) row.classList.add('selected');
+      if (!layer.visible) row.classList.add('hidden-layer');
+      row.draggable = true;
+      row.dataset.layerId = layer.id;
+
+      // Thumbnail
+      const thumb = document.createElement('div');
+      thumb.className = 'layer-thumb';
+      const thumbUrl = assets.getThumbnail(layer.assetId, 72);
+      if (thumbUrl) {
+        const img = document.createElement('img');
+        img.src = thumbUrl;
+        img.alt = layer.name;
+        img.draggable = false;
+        thumb.appendChild(img);
+      }
+
+      // Meta
+      const meta = document.createElement('div');
+      meta.className = 'layer-meta';
+      const nameEl = document.createElement('div');
+      nameEl.className = 'layer-name';
+      nameEl.textContent = layer.name;
+      nameEl.title = layer.name;
+
+      const subEl = document.createElement('div');
+      subEl.className = 'layer-sub';
+      if (isMain) {
+        const badge = document.createElement('span');
+        badge.className = 'layer-main-badge';
+        badge.textContent = '★ 主图';
+        subEl.appendChild(badge);
+      }
+      const asset = assets.get(layer.assetId);
+      const infoSpan = document.createElement('span');
+      infoSpan.textContent = asset
+        ? `${kindLabel(layer.kind)} · ${asset.width}×${asset.height}`
+        : kindLabel(layer.kind);
+      subEl.appendChild(infoSpan);
+      meta.append(nameEl, subEl);
+
+      // Quick action buttons
+      const actions = document.createElement('div');
+      actions.className = 'layer-actions';
+
+      const eyeBtn = document.createElement('button');
+      eyeBtn.type = 'button';
+      eyeBtn.className = `layer-icon-btn ${layer.visible ? 'is-on' : ''}`;
+      eyeBtn.title = layer.visible ? '隐藏图层' : '显示图层';
+      eyeBtn.innerHTML = layer.visible ? ICONS.eye : ICONS.eyeOff;
+      eyeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        void toggleLayerVisibilityAction(layer.id);
+      });
+
+      const lockBtn = document.createElement('button');
+      lockBtn.type = 'button';
+      lockBtn.className = `layer-icon-btn ${layer.locked ? 'is-on' : ''}`;
+      lockBtn.title = layer.locked ? '已锁定（点击解锁）' : '未锁定（点击锁定）';
+      lockBtn.innerHTML = layer.locked ? ICONS.lock : ICONS.unlock;
+      lockBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        void toggleLayerLockAction(layer.id);
+      });
+
+      const starBtn = document.createElement('button');
+      starBtn.type = 'button';
+      starBtn.className = `layer-icon-btn ${isMain ? 'is-star' : ''}`;
+      starBtn.title = isMain ? '当前为主图' : '置为主图';
+      starBtn.innerHTML = ICONS.star;
+      starBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        void setMainLayerAction(layer.id);
+      });
+
+      actions.append(eyeBtn, lockBtn, starBtn);
+      row.append(thumb, meta, actions);
+
+      row.addEventListener('click', (e) => {
+        if (e.shiftKey) doc.selectLayer(layer.id, 'range');
+        else if (e.ctrlKey || e.metaKey) doc.selectLayer(layer.id, 'toggle');
+        else doc.selectLayer(layer.id, 'replace');
+      });
+
+      // Drag-and-drop reorder
+      row.addEventListener('dragstart', (e) => {
+        draggingLayerId = layer.id;
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', layer.id);
+        }
+      });
+
+      row.addEventListener('dragover', (e) => {
+        if (!draggingLayerId || draggingLayerId === layer.id) return;
+        e.preventDefault();
+        row.classList.add('drag-over');
+      });
+
+      row.addEventListener('dragleave', () => {
+        row.classList.remove('drag-over');
+      });
+
+      row.addEventListener('drop', (e) => {
+        e.preventDefault();
+        row.classList.remove('drag-over');
+        if (!draggingLayerId || draggingLayerId === layer.id) return;
+        const targetIndex = doc.getLayerIndex(layer.id);
+        const cmd = reorderLayerCommand(draggingLayerId, targetIndex);
+        draggingLayerId = null;
+        if (cmd) void history.execute(cmd);
+      });
+
+      row.addEventListener('dragend', () => {
+        draggingLayerId = null;
+        list.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
+      });
+
+      list.appendChild(row);
+    }
+
+    container.appendChild(list);
+
+    // Footer action bar
+    const footer = document.createElement('div');
+    footer.className = 'layers-footer';
+
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'btn btn-sm';
+    addBtn.textContent = '＋ 加载图';
+    addBtn.title = '加载其他图片作为新图层（Ctrl+Shift+O）';
+    addBtn.addEventListener('click', () => {
+      void loadOtherImage();
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-sm';
+    delBtn.textContent = '删除';
+    delBtn.disabled = state.layers.length <= 1 || !active;
+    delBtn.title = '删除选中图层（Delete）';
+    delBtn.addEventListener('click', () => {
+      void deleteLayerAction();
+    });
+
+    footer.append(addBtn, delBtn);
+    container.appendChild(footer);
+  };
+
+  render();
+  documentStore.subscribe(
+    (s) => `${s.revision}:${s.activeLayerId}:${s.selectedLayerIds.join(',')}`,
+    render
+  );
+}

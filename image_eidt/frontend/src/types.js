@@ -58,6 +58,28 @@
  */
 
 /**
+ * @typedef AssetRecord
+ * @property {string} id
+ * @property {number} width
+ * @property {number} height
+ * @property {HTMLImageElement} image
+ * @property {string} dataUrl
+ * @property {string|null} thumbUrl
+ * @property {string|null} backendAssetId
+ */
+
+/**
+ * @typedef DocumentState
+ * @property {number} width
+ * @property {number} height
+ * @property {Layer[]} layers
+ * @property {string|null} mainLayerId
+ * @property {string|null} activeLayerId
+ * @property {string[]} selectedLayerIds
+ * @property {number} revision
+ */
+
+/**
  * @typedef ToolPointerEvent
  * @property {number} x
  * @property {number} y
@@ -85,6 +107,7 @@
  * @property {(e: ToolPointerEvent) => void} [pointerMove]
  * @property {(e: ToolPointerEvent) => void} [pointerUp]
  * @property {(e: KeyboardEvent) => boolean} [keyDown]
+ * @property {() => boolean} [isBusy]
  * @property {() => void} [commit]
  * @property {() => void} [cancel]
  */
@@ -110,9 +133,15 @@
  * @property {ThemeMode} theme
  * @property {boolean} panelsVisible
  * @property {string} activeToolId
+ * @property {string} toolHint
+ * @property {boolean} autoSelectLayer
  * @property {number} zoom
  * @property {{width: number, height: number}|null} canvasSize
  * @property {string} jobStatus
+ * @property {boolean} canUndo
+ * @property {boolean} canRedo
+ * @property {string} undoLabel
+ * @property {string} redoLabel
  */
 
 export {};
