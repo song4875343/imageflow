@@ -1,10 +1,12 @@
 // @ts-check
 
+import { jobService } from '../ai/jobService.js';
 import {
   clearSelectionCommand,
   invertSelectionCommand,
   selectAllCommand,
 } from '../commands/selectionCommands.js';
+import { selection } from '../core/selection.js';
 import { viewport } from '../render/viewport.js';
 import { appStore } from '../state/store.js';
 import { toolManager } from '../tools/toolManager.js';
@@ -18,6 +20,7 @@ import {
   performUndo,
   saveImage,
 } from './actions.js';
+import { closeModelDialog } from './dialogs/modelDialog.js';
 import { closeSaveDialog } from './dialogs/saveDialog.js';
 import { showToast } from './toast.js';
 
@@ -111,9 +114,16 @@ export function initShortcuts(hooks) {
 
     if (e.key === 'Escape') {
       closeSaveDialog();
+      closeModelDialog();
       if (!editing) {
         toolManager.handleEscape();
       }
+      return;
+    }
+
+    if (ctrl && e.key === 'Enter') {
+      e.preventDefault();
+      void jobService.submit(selection.hasSelection() ? 'local' : 'full');
       return;
     }
 

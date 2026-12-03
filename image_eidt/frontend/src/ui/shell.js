@@ -1,5 +1,6 @@
 // @ts-check
 
+import { modelSettings } from '../ai/modelSettings.js';
 import { callPyApi, hasPyApi } from '../bridge/pyapi.js';
 import { renderer } from '../render/renderer.js';
 import { appStore } from '../state/store.js';
@@ -17,7 +18,9 @@ import { ZoomTool } from '../tools/zoom.js';
 import { openMainImage, openMainImageFromDataUrl } from './actions.js';
 import { initMenubar } from './menubar.js';
 import { initOptionsBar } from './optionsBar.js';
+import { initAiPanel } from './panels/aiPanel.js';
 import { initLayersPanel } from './panels/layersPanel.js';
+import { initVariantsPanel } from './panels/variantsPanel.js';
 import { initShortcuts } from './shortcuts.js';
 import { initStatusBar } from './statusBar.js';
 import { initTheme } from './theme.js';
@@ -228,10 +231,13 @@ export async function initShell() {
   initOptionsBar();
   initStatusBar();
   initLayersPanel();
+  initAiPanel();
+  initVariantsPanel();
   initShortcuts({ togglePanels });
   bindPanelCollapsibles();
   bindRoomspaceBridge();
   await initTheme();
+  void modelSettings.refresh();
 
   toolManager.activate('move');
 

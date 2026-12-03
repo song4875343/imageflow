@@ -61,6 +61,7 @@ const initialAppState = {
   theme: 'dark',
   panelsVisible: true,
   showLayerOutline: true,
+  showContextBar: true,
   activeToolId: 'move',
   toolHint: '拖动移动 · 方向键 1px · Shift+方向键 10px',
   autoSelectLayer: false,

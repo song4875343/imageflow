@@ -17,74 +17,6 @@ import cv2
 import numpy as np
 
 
-def _notify_windows(title, message):
-    def _run():
-        t = str(title).strip() or "ImageFlow"
-        m = str(message).strip() or ""
-        try:
-            from winotify import Notification  # type: ignore[import-not-found]
-
-            toast = Notification(app_id="ImageFlow", title=t, msg=m, duration="short")
-            toast.show()
-            return
-        except Exception:
-            pass
-        try:
-            from plyer import notification as plyer_notification  # type: ignore[import-not-found]
-
-            plyer_notification.notify(
-                title=t, message=m, app_name="ImageFlow", timeout=5
-            )
-            return
-        except Exception:
-            pass
-        try:
-            esc = lambda s: s.replace("'", "''").replace("\r", " ").replace("\n", " ")
-            ps = (
-                "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime] | Out-Null;"
-                f"$t=[Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02);"
-                f"$n=$t.GetElementsByTagName('text');"
-                f"$n.Item(0).AppendChild($t.CreateTextNode('{esc(t)}'))|Out-Null;"
-                f"$n.Item(1).AppendChild($t.CreateTextNode('{esc(m)}'))|Out-Null;"
-                f"$v=[Windows.UI.Notifications.ToastNotification]::new($t);"
-                f"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('ImageFlow').Show($v)"
-            )
-            if hasattr(subprocess, "CREATE_NO_WINDOW"):
-                subprocess.Popen(
-                    [
-                        "powershell",
-                        "-NoProfile",
-                        "-ExecutionPolicy",
-                        "Bypass",
-                        "-Command",
-                        ps,
-                    ],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    creationflags=subprocess.CREATE_NO_WINDOW,  # type: ignore[attr-defined]
-                )
-            else:
-                subprocess.Popen(
-                    [
-                        "powershell",
-                        "-NoProfile",
-                        "-ExecutionPolicy",
-                        "Bypass",
-                        "-Command",
-                        ps,
-                    ],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                )
-        except Exception:
-            pass
-
-    try:
-        threading.Thread(target=_run, daemon=True).start()
-    except Exception:
-        pass
-
-
 LOG_PATH = Path(__file__).with_name("image_edit_debug.log")
 logging.basicConfig(
     filename=LOG_PATH,
@@ -96,6 +28,9 @@ logger = logging.getLogger(__name__)
 
 
 from api.image_store import ImageStore
+from core.fusion import fuse_candidate
+from core.generation import generate_candidates
+from core.notify import notify_windows as _notify_windows
 from image_edit import (
     add_image_model,
     update_image_model,
@@ -808,6 +743,207 @@ class ImageEditorAPI:
         if event:
             event.set()
         return json.dumps({"success": bool(event)})
+
+    def ai_cancel(self, job_id):
+        event = self._cancel_events.get(str(job_id or ""))
+        if event:
+            event.set()
+        return json.dumps({"ok": True, "found": bool(event)})
+
+    def ai_generate(self, job):
+        """Decoupled generation API (§7.3): runs model only, caches raw candidates in image_store."""
+        req = json.loads(job) if isinstance(job, str) else dict(job or {})
+        job_id = str(req.get("jobId") or uuid.uuid4().hex)
+        event = threading.Event()
+        self._cancel_events[job_id] = event
+        mode = str(req.get("mode") or "local").strip().lower()
+        model = req.get("model")
+        prompt = str(req.get("prompt") or "")
+        count = max(1, min(4, int(req.get("count") or 1)))
+        box = req.get("box")
+        output = req.get("output") or {}
+
+        selected_model = {"id": "", "model": str(model or ""), "provider": ""}
+        try:
+            if load_generation_mode() == "webridge":
+                webridge_site = load_webridge_site()
+                selected_model = {
+                    "id": f"webridge::{webridge_site}",
+                    "model": "WebBridge",
+                    "provider": WEBRIDGE_SITES.get(webridge_site, webridge_site),
+                }
+            else:
+                selected_model = get_model_config(model)
+
+            source_id = req.get("sourceAssetId")
+            source_image = (
+                self._image_store.get(source_id) if source_id else self.image
+            )
+            if source_image is None:
+                return json.dumps({"error": "未找到源图像资产，请重新打开图片"}, ensure_ascii=False)
+
+            sel_id = req.get("selectionAssetId")
+            selection_mask = self._image_store.get(sel_id) if sel_id else None
+
+            ref_images = []
+            for ref_id in req.get("referenceAssetIds") or []:
+                ref_img = self._image_store.get(ref_id)
+                if ref_img is not None:
+                    ref_images.append(ref_img.convert("RGB"))
+
+            output_size = None
+            generation_options = None
+            if mode == "full":
+                ow = output.get("width")
+                oh = output.get("height")
+                if ow and oh:
+                    output_size = (int(ow), int(oh))
+                preset = output.get("preset")
+                ratio = output.get("aspectRatio")
+                if preset and ratio:
+                    generation_options = {
+                        "image_size": str(preset).upper(),
+                        "aspect_ratio": str(ratio),
+                    }
+
+            raw_candidates = generate_candidates(
+                source_image,
+                mode=mode,
+                box=box,
+                selection_mask=selection_mask,
+                prompt=prompt,
+                model=model,
+                reference_images=ref_images or None,
+                output_size=output_size,
+                generation_options=generation_options,
+                count=count,
+                cancel_check=event.is_set,
+            )
+
+            out_candidates = []
+            for item in raw_candidates:
+                stored = self._image_store.put(item["image"])
+                out_candidates.append(
+                    {
+                        "assetId": stored["assetId"],
+                        "contextBox": item["contextBox"],
+                        "width": stored["width"],
+                        "height": stored["height"],
+                        "sourceIndex": item["sourceIndex"],
+                        "imageData": _data_url(item["image"]),
+                    }
+                )
+
+            _notify_windows(
+                "AI 生成完成",
+                f"生成 {len(out_candidates)} 张候选 · {selected_model.get('model', '')}",
+            )
+            return json.dumps(
+                {
+                    "jobId": job_id,
+                    "mode": mode,
+                    "candidates": out_candidates,
+                    "model": {
+                        "id": selected_model["id"],
+                        "model": selected_model["model"],
+                        "provider": selected_model["provider"],
+                    },
+                },
+                ensure_ascii=False,
+            )
+        except OutputSizeMismatch as exc:
+            _notify_windows(
+                "生图完成（需确认尺寸）",
+                f"请求 {exc.requested_size[0]}×{exc.requested_size[1]}，实际 {exc.actual_size[0]}×{exc.actual_size[1]}",
+            )
+            mismatch_candidates = []
+            for idx, img in enumerate(exc.images, start=1):
+                rgba = img.convert("RGBA")
+                stored = self._image_store.put(rgba)
+                mismatch_candidates.append(
+                    {
+                        "assetId": stored["assetId"],
+                        "contextBox": {"x": 0, "y": 0, "w": rgba.width, "h": rgba.height},
+                        "width": rgba.width,
+                        "height": rgba.height,
+                        "sourceIndex": idx,
+                        "imageData": _data_url(rgba),
+                    }
+                )
+            return json.dumps(
+                {
+                    "error": "size_mismatch",
+                    "message": str(exc),
+                    "requested": {
+                        "width": exc.requested_size[0],
+                        "height": exc.requested_size[1],
+                    },
+                    "actual": {
+                        "width": exc.actual_size[0],
+                        "height": exc.actual_size[1],
+                    },
+                    "candidates": mismatch_candidates,
+                    "model": {
+                        "id": selected_model["id"],
+                        "model": selected_model["model"],
+                        "provider": selected_model["provider"],
+                    },
+                },
+                ensure_ascii=False,
+            )
+        except Exception as exc:
+            msg = str(exc)
+            if "已终止" in msg or "cancel" in msg.lower():
+                _notify_windows("生图已取消", msg[:120])
+            else:
+                _notify_windows("生图失败", msg[:180])
+            return json.dumps({"error": msg}, ensure_ascii=False)
+        finally:
+            self._cancel_events.pop(job_id, None)
+
+    def ai_fuse(self, req):
+        """Decoupled fusion API (§7.3): fuse a raw candidate into base with tunable FuseParams."""
+        try:
+            payload = json.loads(req) if isinstance(req, str) else dict(req or {})
+            base_id = payload.get("baseAssetId")
+            raw_id = payload.get("rawAssetId")
+            sel_id = payload.get("selectionAssetId")
+            base_image = self._image_store.get(base_id) if base_id else self.image
+            raw_image = self._image_store.get(raw_id) if raw_id else None
+            if base_image is None:
+                return json.dumps({"error": "未找到底图资产"}, ensure_ascii=False)
+            if raw_image is None:
+                return json.dumps({"error": "未找到候选图资产"}, ensure_ascii=False)
+            selection_mask = self._image_store.get(sel_id) if sel_id else None
+
+            result = fuse_candidate(
+                base_image=base_image,
+                raw_image=raw_image,
+                mode=str(payload.get("mode") or "local"),
+                box=payload.get("box"),
+                context_box=payload.get("contextBox"),
+                selection_mask=selection_mask,
+                params=payload.get("params") or {},
+            )
+            overlay_img = result["overlayImage"]
+            stored = self._image_store.put(overlay_img)
+            return json.dumps(
+                {
+                    "assetId": stored["assetId"],
+                    "imageData": _data_url(overlay_img),
+                    "overlay": result["overlay"],
+                    "alignment": {
+                        "moved": bool(result["alignment"].get("moved")),
+                        "dx": int(result["alignment"].get("dx", 0)),
+                        "dy": int(result["alignment"].get("dy", 0)),
+                    },
+                    "label": result["label"],
+                },
+                ensure_ascii=False,
+            )
+        except Exception as exc:
+            logger.exception("ai_fuse failed")
+            return json.dumps({"error": str(exc)}, ensure_ascii=False)
 
     def save_roomspace_models(self, models_json):
         """Persist the roomspace model list to roomspace/public/models.json."""

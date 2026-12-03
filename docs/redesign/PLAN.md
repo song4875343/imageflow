@@ -483,15 +483,15 @@ AI 面板：描述、参考图、尺寸（自定义 W×H / 1K / 2K / 4K + 宽高
 - 验收：§8「图层」「变换（除透视）」「选区」「修饰」全部通过
 
 ### M3 AI 主线
-- [ ] M3.1 Python 轻拆 `core/*`（只搬移），`image_edit.py` 兼容层；旧测试通过
-- [ ] M3.2 `ai_generate` / `ai_fuse` / `ai_cancel` + `tests/test_fuse_api.py`（与旧管线像素一致）
-- [ ] M3.3 `ai/modelSettings.js` + `dialogs/modelDialog.js`（模型管理、API/WebBridge）
-- [ ] M3.4 `ai/jobService.js`（队列、进度、取消、toast + 系统通知）
-- [ ] M3.5 情境栏 + `ai/composer.js`（描述、参考图拖入/加载、编号）
-- [ ] M3.6 AI 面板全图替换 + `generationOptions.js` + 尺寸不一致对话框
-- [ ] M3.7 `variants.js` + 候选区块（缩略图、按住对比）
-- [ ] M3.8 `fuse.js` + 融回参数面板 + 融合图层再调参
-- [ ] M3.9 生成补丁、从图层取图（+ 结果涂抹增删）
+- [x] M3.1 Python 轻拆 `core/*`（只搬移），`image_edit.py` 兼容层；旧测试通过
+- [x] M3.2 `ai_generate` / `ai_fuse` / `ai_cancel` + `tests/test_fuse_api.py`（与旧管线像素一致）
+- [x] M3.3 `ai/modelSettings.js` + `dialogs/modelDialog.js`（模型管理、API/WebBridge）
+- [x] M3.4 `ai/jobService.js`（队列、进度、取消、toast + 系统通知）
+- [x] M3.5 情境栏 + `ai/composer.js`（描述、参考图拖入/加载、编号）
+- [x] M3.6 AI 面板全图替换 + `generationOptions.js` + 尺寸不一致对话框
+- [x] M3.7 `variants.js` + 候选区块（缩略图、按住对比）
+- [x] M3.8 `fuse.js` + 融回参数面板 + 融合图层再调参
+- [x] M3.9 生成补丁、从图层取图（+ 结果涂抹增删）
 - 验收：§8「AI」全部通过（API 与 WebBridge 各实测一次）
 
 ### M4 精修与标注
@@ -549,6 +549,8 @@ uv run python image_eidt/app.py
 | 2026-12-03 | M1.5–M1.7 | Antigravity | 新增线程安全 LRU `image_eidt/api/image_store.py` 与 `asset_put`/`asset_get`/`asset_drop` API 及单测 `tests/test_image_store.py`；接入打开主图/加载其他图/保存选中图层与可见融合图/`saveDialog.js`/EROOM 导入；完成下拉菜单、选项栏、图层面板（缩略图/拖拽排序/👁🔒⭐/不透明度）与快捷键分发。`tsc --noEmit` 零错误，`unittest` 19/19 通过，WebView2 端到端冒烟通过；下一步进入 M2.1 |
 | 2026-12-03 | M2.1–M2.4 | Antigravity | 完成全局唯一像素选区 `core/selection.js`、Marching Squares 蚂蚁线 `render/overlays/selectionAnts.js` 与工具交互层 `render/overlays/brushCursor.js`；实现 `marquee`（M）、`lasso`（L / Shift+L 切换自由/多边形）、`selectBrush`（Shift+M）；按原算法迁移 `lib/colorSelection.js` 并实现 `colorSelect`（W，含自动检测文字颜色）；完成 `commands/selectionCommands.js`（全选/取消/反选/羽化/扩缩/图层透明度建选区/Ctrl+J 复制选区/Delete 擦除选区）并接入统一 Esc 清除选区逻辑 |
 | 2026-12-03 | M2.5–M2.7 | Antigravity | 实现软笔引擎 `core/brushEngine.js`、`eraser`（E，选区内裁剪擦透明）与 `layerMaskBrush`（Q，X 切换黑白隐藏/恢复，默认 30%/30%/30%）；`renderer.js` 与 `export.js` 接入 `maskAssetId` 与实时画笔预览；实现自由变换 `transform`（Ctrl+T，8 手柄缩放+Shift 等比+旋转手柄+X/Y/W/H/角度双向绑定+镜像/90°/裁到内容）；完成复制图层、多选合并（Ctrl+E）与 20px 非透明亮蓝虚线轮廓 `render/overlays/layerOutline.js`（绘制/变换时自动隐藏）。`tsc --noEmit` 零错误，`unittest` 19/19 通过，WebView2 M2 端到端冒烟全部通过；下一步进入 M3.1 |
+| 2026-12-03 | M3.1–M3.2 | Antigravity | 轻拆 `core/fusion.py`（原样搬移全部对齐与融回算法）、`core/generation.py`、`core/geometry.py`、`core/notify.py`，`image_edit.py` 保持完全兼容层；`app.py` 新增解耦接口 `ai_generate` / `ai_fuse` / `ai_cancel`；新增 `tests/test_fuse_api.py` 验证局部与带蒙版全图默认参数输出与旧 `generate_correction_overlay` 逐像素一致（21/21 测试通过） |
+| 2026-12-03 | M3.3–M3.9 | Antigravity | 完成 `ai/modelSettings.js` + `modelDialog.js`（API/WebBridge 切换与模型增删改）、`ai/jobService.js`（任务状态/取消/尺寸不一致三选一对话框）、`ai/composer.js` + 选区下方可拖动情境栏（支持从图层面板拖入参考图与图2起编号）、`ai/generationOptions.js` + `aiPanel.js`（全图尺寸档位/比例/自定义）、`ai/variants.js` + `ai/fuse.js` + `variantsPanel.js`（候选缩略图/按住对比原图/融回参数调节/融合图层选中后再调参且可撤销）、`commands/patchCommands.js`（生成置信度补丁、从图层取图并自动切 Q 图层蒙版画笔涂抹增删）。`tsc --noEmit` 零错误，`unittest` 21/21 通过，WebView2 M3 端到端冒烟通过；下一步进入 M4.1（注：API/WebBridge 真实联网出图待用户手动实测验收） |
 
 ---
 

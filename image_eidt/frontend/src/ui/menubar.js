@@ -1,5 +1,10 @@
 // @ts-check
 
+import { jobService } from '../ai/jobService.js';
+import {
+  cropFromLayerWithSelection,
+  generatePatchFromActiveLayer,
+} from '../commands/patchCommands.js';
 import {
   clearSelectionCommand,
   expandContractSelectionCommand,
@@ -32,6 +37,7 @@ import {
   toggleLayerOutlineAction,
   toggleLayerVisibilityAction,
 } from './actions.js';
+import { openModelDialog } from './dialogs/modelDialog.js';
 import { toggleTheme } from './theme.js';
 import { showToast } from './toast.js';
 
@@ -155,9 +161,13 @@ function buildMenuDefs(hooks) {
     {
       title: 'AI',
       items: [
-        { label: '局部修改', action: comingSoon('局部修改'), enabled: () => false },
-        { label: '全图替换', action: comingSoon('全图替换'), enabled: () => false },
-        { label: '模型管理…', action: comingSoon('模型管理'), enabled: () => false },
+        { label: '局部修改', shortcut: 'Ctrl+Enter', action: () => void jobService.submit('local'), enabled: hasSel },
+        { label: '全图替换', action: () => void jobService.submit('full'), enabled: hasDoc },
+        { label: '', divider: true },
+        { label: '生成补丁（置信度融回）', action: () => void generatePatchFromActiveLayer(), enabled: hasActive },
+        { label: '从图层取图', action: () => void cropFromLayerWithSelection(), enabled: hasSel },
+        { label: '', divider: true },
+        { label: '模型与生成方式管理…', action: () => void openModelDialog() },
       ],
     },
     {
@@ -167,6 +177,11 @@ function buildMenuDefs(hooks) {
         { label: '实际像素 100%', shortcut: 'Ctrl+1', action: () => viewport.reset100(), enabled: hasDoc },
         { label: '', divider: true },
         { label: '显示 / 隐藏右侧面板', shortcut: 'Tab', action: () => hooks.togglePanels() },
+        {
+          label: () => (appStore.getState().showContextBar ? '✓ 显示选区情境栏' : '显示选区情境栏'),
+          action: () =>
+            appStore.setState({ showContextBar: !appStore.getState().showContextBar }),
+        },
         {
           label: () => (appStore.getState().showLayerOutline ? '✓ 显示图层轮廓' : '显示图层轮廓'),
           action: () => toggleLayerOutlineAction(),

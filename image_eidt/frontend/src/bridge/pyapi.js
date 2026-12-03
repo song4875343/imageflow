@@ -135,4 +135,110 @@ export const pyapi = {
   debugLog(event, details) {
     return callPyApi('debug_log', event, details || {});
   },
+
+  /** @returns {Promise<{current_model?: string, models?: Array<{id: string, baseurl: string, model: string, provider: string, capability?: string}>, error?: string}>} */
+  getImageModels() {
+    return callPyApi('get_image_models');
+  },
+
+  /** @param {string} modelId */
+  setCurrentImageModel(modelId) {
+    return callPyApi('set_current_image_model', modelId);
+  },
+
+  /**
+   * @param {string} baseurl
+   * @param {string} key
+   * @param {string} model
+   * @param {string} provider
+   */
+  addImageModel(baseurl, key, model, provider) {
+    return callPyApi('add_image_model', baseurl, key, model, provider);
+  },
+
+  /**
+   * @param {string} originalId
+   * @param {string} baseurl
+   * @param {string} key
+   * @param {string} model
+   * @param {string} provider
+   */
+  updateImageModel(originalId, baseurl, key, model, provider) {
+    return callPyApi('update_image_model', originalId, baseurl, key, model, provider);
+  },
+
+  /** @param {string} modelId */
+  deleteImageModel(modelId) {
+    return callPyApi('delete_image_model', modelId);
+  },
+
+  /** @returns {Promise<{mode?: 'api'|'webridge', site?: 'gemini'|'chatgpt', error?: string}>} */
+  getWebridgeSettings() {
+    return callPyApi('get_webridge_settings');
+  },
+
+  /** @param {'api'|'webridge'} mode */
+  setGenerationMode(mode) {
+    return callPyApi('set_generation_mode', mode);
+  },
+
+  /** @param {'gemini'|'chatgpt'} site */
+  setWebridgeSite(site) {
+    return callPyApi('set_webridge_site', site);
+  },
+
+  /**
+   * @param {object} job
+   * @returns {Promise<any>}
+   */
+  aiGenerate(job) {
+    return callPyApi('ai_generate', JSON.stringify(job));
+  },
+
+  /**
+   * @param {object} req
+   * @returns {Promise<any>}
+   */
+  aiFuse(req) {
+    return callPyApi('ai_fuse', JSON.stringify(req));
+  },
+
+  /** @param {string} jobId */
+  aiCancel(jobId) {
+    return callPyApi('ai_cancel', jobId);
+  },
+
+  /**
+   * @param {string} imageData
+   * @param {number} width
+   * @param {number} height
+   * @param {string|null} [sourceImage]
+   * @param {string|null} [selectionMask]
+   * @param {boolean} [fitToSource]
+   */
+  resizeImageData(imageData, width, height, sourceImage = null, selectionMask = null, fitToSource = false) {
+    return callPyApi(
+      'resize_image_data',
+      imageData,
+      width,
+      height,
+      sourceImage,
+      selectionMask,
+      fitToSource
+    );
+  },
+
+  /**
+   * @param {string} baseImage
+   * @param {string} sourceLayerImage
+   * @param {string} selectionMask
+   */
+  createMaskPatchImageData(baseImage, sourceLayerImage, selectionMask) {
+    return callPyApi(
+      'create_mask_patch_image_data',
+      baseImage,
+      sourceLayerImage,
+      selectionMask
+    );
+  },
 };

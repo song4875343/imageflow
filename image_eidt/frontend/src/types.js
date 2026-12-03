@@ -14,7 +14,7 @@
  */
 
 /**
- * @typedef {'original'|'color_light'|'confidence'|'multiband'} FuseMethod
+ * @typedef {'original'|'color_light'|'confidence'|'multiband'|'full_original'|'pre_alignment'} FuseMethod
  */
 
 /**
@@ -38,7 +38,9 @@
  * @property {string} rawAssetId
  * @property {string} baseAssetId
  * @property {Box} box
- * @property {string} selectionAssetId
+ * @property {Box} contextBox
+ * @property {string|null} selectionAssetId
+ * @property {'local'|'full'} mode
  * @property {FuseParams} params
  */
 
@@ -142,6 +144,7 @@
  * @property {ThemeMode} theme
  * @property {boolean} panelsVisible
  * @property {boolean} showLayerOutline
+ * @property {boolean} showContextBar
  * @property {string} activeToolId
  * @property {string} toolHint
  * @property {boolean} autoSelectLayer
