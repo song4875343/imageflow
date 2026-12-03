@@ -96,9 +96,9 @@ export function createColorBalanceSession(layer) {
       }
     },
 
-    /** @returns {string} */
-    exportResultDataUrl() {
-      return workCanvas.toDataURL('image/png');
+    /** @returns {HTMLCanvasElement} */
+    exportResultCanvas() {
+      return workCanvas;
     },
   };
 }

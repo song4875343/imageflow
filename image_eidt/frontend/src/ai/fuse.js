@@ -215,7 +215,7 @@ export function retuneFusedLayer(layerId, paramPatch, immediate = false) {
       const beforeFuse = { ...fuse, params: { ...fuse.params } };
       const afterFuse = { ...fuse, params: { ...nextParams } };
       const beforeName = latest.name;
-      const afterName = `AI 融合 · ${res.label || nextParams.method}`;
+      const afterName = `${fuse.mode === 'patch' ? '置信度补丁' : 'AI 融合'} · ${res.label || nextParams.method}`;
 
       await history.execute({
         label: `调整融回参数「${afterName}」`,

@@ -22,6 +22,7 @@ import { ZoomTool } from '../tools/zoom.js';
 import { openMainImage, openMainImageFromDataUrl } from './actions.js';
 import { initMenubar } from './menubar.js';
 import { initOptionsBar } from './optionsBar.js';
+import { initAdjustPanel } from './panels/adjustPanel.js';
 import { initAiPanel } from './panels/aiPanel.js';
 import { initLayersPanel } from './panels/layersPanel.js';
 import { initVariantsPanel } from './panels/variantsPanel.js';
@@ -239,6 +240,7 @@ export async function initShell() {
   initOptionsBar();
   initStatusBar();
   initLayersPanel();
+  initAdjustPanel();
   initAiPanel();
   initVariantsPanel();
   initShortcuts({ togglePanels });

@@ -790,6 +790,49 @@ def fuse_candidate(
     page = base_image.convert("RGB")
     unchanged_align = {"moved": False, "dx": 0, "dy": 0, "improvement": 0.0}
 
+    if mode == "patch":
+        source = raw_image.convert("RGBA")
+        if source.size != page.size:
+            source = source.resize(page.size, Image.Resampling.LANCZOS)
+        mask = (
+            decode_selection_mask(selection_mask, page.size)
+            if selection_mask is not None
+            else None
+        )
+        if mask is None:
+            raise ValueError("蒙版为空")
+        effective_mask = ImageChops.multiply(mask, source.getchannel("A"))
+        if effective_mask.getbbox() is None:
+            raise ValueError("取图源与蒙版没有重叠区域")
+        candidate = Image.composite(source.convert("RGB"), page, source.getchannel("A"))
+        if align:
+            aligned, alignment = align_generated_to_source(
+                page, candidate, effective_mask, return_info=True
+            )
+        else:
+            aligned, alignment = candidate, unchanged_align
+        full_box = (0, 0, page.width, page.height)
+        corrected = _run_local_method(
+            method, page, aligned, full_box, feather, effective_mask
+        )
+        if tone_strength < 1.0 and method != "original":
+            neutral = feather_patch(
+                page, aligned, full_box, pixels=feather, selection_mask=effective_mask
+            )
+            blended = (
+                np.asarray(neutral, dtype=np.float32) * (1.0 - tone_strength)
+                + np.asarray(corrected, dtype=np.float32) * tone_strength
+            )
+            corrected = Image.fromarray(np.clip(blended + 0.5, 0, 255).astype(np.uint8), "RGB")
+        patch = correction_layer(page, corrected)
+        patch.putalpha(ImageChops.multiply(patch.getchannel("A"), effective_mask))
+        return {
+            "overlayImage": patch,
+            "overlay": {"x": 0, "y": 0, "w": page.width, "h": page.height},
+            "alignment": alignment,
+            "label": FUSE_METHOD_LABELS.get(method, method),
+        }
+
     if mode == "full":
         editable_mask = (
             decode_selection_mask(selection_mask, page.size)

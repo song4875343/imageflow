@@ -9,6 +9,7 @@ import { assets } from '../../core/assets.js';
 import { doc, documentStore } from '../../core/document.js';
 import { history } from '../../core/history.js';
 import { renderer } from '../../render/renderer.js';
+import { toolManager } from '../../tools/toolManager.js';
 import {
   deleteLayerAction,
   duplicateOrCopySelectionAction,
@@ -21,6 +22,33 @@ import {
 
 /** @type {string|null} */
 let draggingLayerId = null;
+
+/** @type {Map<string, string>} */
+const maskThumbCache = new Map();
+
+/**
+ * Black/white thumbnail of a layer mask (white = visible, black = hidden).
+ * @param {string} maskAssetId
+ * @returns {string}
+ */
+function maskThumbnail(maskAssetId) {
+  const cached = maskThumbCache.get(maskAssetId);
+  if (cached) return cached;
+  const mask = assets.get(maskAssetId);
+  if (!mask) return '';
+  const ratio = Math.min(1, 34 / Math.max(mask.width, mask.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(mask.width * ratio));
+  c.height = Math.max(1, Math.round(mask.height * ratio));
+  const ctx = c.getContext('2d');
+  if (!ctx) return '';
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(mask.image, 0, 0, c.width, c.height);
+  const url = c.toDataURL('image/png');
+  maskThumbCache.set(maskAssetId, url);
+  return url;
+}
 
 /** @type {{layerId: string, startOpacity: number}|null} */
 let opacityDrag = null;
@@ -131,6 +159,27 @@ export function initLayersPanel() {
         thumb.appendChild(img);
       }
 
+      /** @type {HTMLElement|null} */
+      let maskThumb = null;
+      if (layer.maskAssetId) {
+        maskThumb = document.createElement('div');
+        maskThumb.className = 'layer-thumb layer-mask-thumb';
+        maskThumb.title = '图层蒙版（白=显示，黑=隐藏）· 点击用图层蒙版画笔 Q 编辑';
+        const murl = maskThumbnail(layer.maskAssetId);
+        if (murl) {
+          const mimg = document.createElement('img');
+          mimg.src = murl;
+          mimg.alt = '图层蒙版';
+          mimg.draggable = false;
+          maskThumb.appendChild(mimg);
+        }
+        maskThumb.addEventListener('click', (e) => {
+          e.stopPropagation();
+          doc.selectLayer(layer.id);
+          toolManager.activate('layerMaskBrush');
+        });
+      }
+
       // Meta
       const meta = document.createElement('div');
       meta.className = 'layer-meta';
@@ -191,7 +240,9 @@ export function initLayersPanel() {
       });
 
       actions.append(eyeBtn, lockBtn, starBtn);
-      row.append(thumb, meta, actions);
+      row.append(thumb);
+      if (maskThumb) row.append(maskThumb);
+      row.append(meta, actions);
 
       row.addEventListener('click', (e) => {
         if (e.shiftKey) doc.selectLayer(layer.id, 'range');

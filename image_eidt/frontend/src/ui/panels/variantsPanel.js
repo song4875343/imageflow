@@ -8,13 +8,14 @@ import {
   scheduleCandidateFuseRefresh,
 } from '../../ai/fuse.js';
 import { variants, variantsStore } from '../../ai/variants.js';
+import { generatePatchFromActiveLayer } from '../../commands/patchCommands.js';
 import { doc, documentStore } from '../../core/document.js';
 
 /**
  * Render reusable fusion parameter controls (used both for candidate preview and existing fused layers).
  * @param {{
  *   params: import('../../types.js').FuseParams,
- *   mode: 'local'|'full',
+ *   mode: 'local'|'full'|'patch',
  *   alignment?: {moved: boolean, dx: number, dy: number}|null,
  *   onChange: (patch: Partial<import('../../types.js').FuseParams>, immediate: boolean) => void
  * }} opts
@@ -275,10 +276,29 @@ export function initVariantsPanel() {
       return;
     }
 
-    const empty = document.createElement('div');
-    empty.className = 'panel-placeholder';
-    empty.textContent = '生成后的候选图会显示在这里，支持按住对比原图、调节融回参数，或选中已有融合图层再次调参。';
-    container.appendChild(empty);
+    const steps = document.createElement('ol');
+    steps.className = 'panel-steps';
+    steps.innerHTML = `
+      <li><b>AI 局部修改</b>：建选区（M / L / W）→ 选区下方输入描述 → 生成，候选出现在这里，挑一张调融回后「应用」</li>
+      <li><b>补丁</b>：把参考图层摆到位 → 选中它 → 「生成补丁」，生成后选中补丁图层即可在这里再调</li>
+      <li>选中任意融合图层 / 补丁图层，这里都会显示它的融回参数</li>`;
+    container.appendChild(steps);
+
+    const state = doc.getState();
+    const canPatch = Boolean(activeLayer && activeLayer.assetId && activeLayer.id !== state.mainLayerId);
+    const actions = document.createElement('div');
+    actions.className = 'ai-btn-grid';
+    const patchBtn = document.createElement('button');
+    patchBtn.type = 'button';
+    patchBtn.className = 'btn btn-sm btn-primary';
+    patchBtn.textContent = '以当前图层生成补丁';
+    patchBtn.disabled = !canPatch;
+    patchBtn.title = canPatch
+      ? `把「${activeLayer?.name}」按选区（无选区按其轮廓）融回底图`
+      : '请先在图层面板选中一个非主图的图片图层';
+    patchBtn.addEventListener('click', () => void generatePatchFromActiveLayer());
+    actions.appendChild(patchBtn);
+    container.appendChild(actions);
   };
 
   render();
@@ -287,5 +307,5 @@ export function initVariantsPanel() {
       `${s.candidates.length}:${s.selectedId}:${s.fusing}:${s.comparingOriginal}:${s.preview?.backendAssetId || ''}:${s.fuseParams.method}:${s.fuseParams.align}`,
     scheduleRender
   );
-  documentStore.subscribe((s) => `${s.revision}:${s.activeLayerId}`, scheduleRender);
+  documentStore.subscribe((s) => `${s.revision}:${s.activeLayerId}:${s.mainLayerId}`, scheduleRender);
 }

@@ -117,9 +117,9 @@ export function createColorMatchSession(layer) {
       }
     },
 
-    /** @returns {string} */
-    exportResultDataUrl() {
-      return workCanvas.toDataURL('image/png');
+    /** @returns {HTMLCanvasElement} */
+    exportResultCanvas() {
+      return workCanvas;
     },
   };
 }

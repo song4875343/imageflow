@@ -28,6 +28,32 @@ function decodeImage(dataUrl) {
   });
 }
 
+/**
+ * @param {string} id
+ * @param {HTMLImageElement|HTMLCanvasElement} image
+ * @param {string|null} dataUrl
+ * @param {string|null} backendAssetId
+ * @returns {import('../types.js').AssetRecord}
+ */
+function makeRecord(id, image, dataUrl, backendAssetId) {
+  /** @type {string|null} */
+  let cachedDataUrl = dataUrl;
+  return {
+    id,
+    width: image instanceof HTMLImageElement ? image.naturalWidth || image.width : image.width,
+    height: image instanceof HTMLImageElement ? image.naturalHeight || image.height : image.height,
+    image,
+    get dataUrl() {
+      if (cachedDataUrl === null) {
+        cachedDataUrl = image instanceof HTMLCanvasElement ? image.toDataURL('image/png') : image.src;
+      }
+      return cachedDataUrl;
+    },
+    thumbUrl: null,
+    backendAssetId,
+  };
+}
+
 export const assets = {
   /**
    * Load an image from a data URL and register it in the frontend asset cache.
@@ -37,18 +63,21 @@ export const assets = {
    */
   async loadFromDataUrl(dataUrl, opts = {}) {
     const image = await decodeImage(dataUrl);
-    const id = opts.id || nextAssetId();
-    /** @type {import('../types.js').AssetRecord} */
-    const record = {
-      id,
-      width: image.naturalWidth || image.width,
-      height: image.naturalHeight || image.height,
-      image,
-      dataUrl,
-      thumbUrl: null,
-      backendAssetId: opts.backendAssetId ?? null,
-    };
-    assetMap.set(id, record);
+    const record = makeRecord(opts.id || nextAssetId(), image, dataUrl, opts.backendAssetId ?? null);
+    assetMap.set(record.id, record);
+    return record;
+  },
+
+  /**
+   * Register a rendered canvas directly as an asset (no synchronous PNG encode / decode).
+   * The canvas must not be mutated afterwards; its data URL is encoded lazily on first use.
+   * @param {HTMLCanvasElement} canvas
+   * @param {{id?: string, backendAssetId?: string|null}} [opts]
+   * @returns {import('../types.js').AssetRecord}
+   */
+  fromCanvas(canvas, opts = {}) {
+    const record = makeRecord(opts.id || nextAssetId(), canvas, null, opts.backendAssetId ?? null);
+    assetMap.set(record.id, record);
     return record;
   },
 

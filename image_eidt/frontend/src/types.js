@@ -40,7 +40,7 @@
  * @property {Box} box
  * @property {Box} contextBox
  * @property {string|null} selectionAssetId
- * @property {'local'|'full'} mode
+ * @property {'local'|'full'|'patch'} mode
  * @property {FuseParams} params
  */
 
@@ -64,7 +64,7 @@
  * @property {string} id
  * @property {number} width
  * @property {number} height
- * @property {HTMLImageElement} image
+ * @property {HTMLImageElement|HTMLCanvasElement} image
  * @property {string} dataUrl
  * @property {string|null} thumbUrl
  * @property {string|null} backendAssetId

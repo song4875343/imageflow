@@ -187,6 +187,35 @@ class FuseApiTests(unittest.TestCase):
         self.assertFalse(tuned["alignment"]["moved"])
         self.assertEqual(base.size, decode_png_data_url(tuned["imageData"]).size)
 
+    def test_patch_mode_default_params_match_confidence_patch_layer(self):
+        base, generated, mask = sample_images()
+        source = generated.convert("RGBA")
+        alpha = np.zeros((base.height, base.width), dtype=np.uint8)
+        alpha[20:76, 20:76] = 255
+        source.putalpha(Image.fromarray(alpha))
+        legacy, _ = image_edit.confidence_patch_layer(base, source, mask)
+
+        result = image_edit.fuse_candidate(
+            base_image=base,
+            raw_image=source,
+            mode="patch",
+            selection_mask=mask,
+            params={"method": "confidence", "feather": image_edit.FEATHER_PIXELS, "toneStrength": 1.0, "align": True},
+        )
+        self.assertTrue(
+            np.array_equal(np.asarray(legacy), np.asarray(result["overlayImage"]))
+        )
+
+        tuned = image_edit.fuse_candidate(
+            base_image=base,
+            raw_image=source,
+            mode="patch",
+            selection_mask=mask,
+            params={"method": "color_light", "feather": 8, "toneStrength": 0.5, "align": False},
+        )
+        self.assertEqual(base.size, tuned["overlayImage"].size)
+        self.assertFalse(tuned["alignment"]["moved"])
+
 
 if __name__ == "__main__":
     unittest.main()

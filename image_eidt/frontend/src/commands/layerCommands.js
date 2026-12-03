@@ -9,7 +9,7 @@ import {
   createLayer,
   nextLayerId,
 } from '../core/layer.js';
-import { computeOpaqueBounds } from '../core/raster.js';
+import { composeImageWithMask, computeOpaqueBounds } from '../core/raster.js';
 
 /**
  * Add a layer at the given z-index (default: top).
@@ -342,7 +342,7 @@ export async function buildCropLayerToContentCommand(layerId) {
     bounds.w,
     bounds.h
   );
-  const nextAsset = await assets.loadFromDataUrl(canvas.toDataURL('image/png'));
+  const nextAsset = assets.fromCanvas(canvas);
 
   const before = cloneTransform(layer.transform);
   const rad = (before.angle * Math.PI) / 180;
@@ -410,7 +410,7 @@ export async function buildMergeLayersCommand(layerIds) {
     crop.height
   );
 
-  const mergedAsset = await assets.loadFromDataUrl(crop.toDataURL('image/png'));
+  const mergedAsset = assets.fromCanvas(crop);
   const topIndex = candidates[candidates.length - 1].index;
   const mergedLayer = createLayer({
     kind: 'raster',
@@ -441,6 +441,30 @@ export async function buildMergeLayersCommand(layerIds) {
         doc.insertLayer(cloneLayer(item.layer), item.index);
       }
       doc.selectLayer(removedSnapshots[removedSnapshots.length - 1].layer.id);
+    },
+  };
+}
+
+/**
+ * Bake a layer's mask into its pixels (hidden areas become transparent) and drop the mask.
+ * @param {string} layerId
+ * @returns {import('../types.js').Command|null}
+ */
+export function applyLayerMaskCommand(layerId) {
+  const layer = doc.getLayer(layerId);
+  const asset = layer?.assetId ? assets.get(layer.assetId) : null;
+  const mask = layer?.maskAssetId ? assets.get(layer.maskAssetId) : null;
+  if (!layer || !asset || !mask) return null;
+  const baked = assets.fromCanvas(composeImageWithMask(asset.image, mask.image));
+  const beforeAssetId = layer.assetId;
+  const beforeMaskId = layer.maskAssetId;
+  return {
+    label: `应用图层蒙版「${layer.name}」`,
+    do() {
+      doc.updateLayer(layerId, { assetId: baked.id, maskAssetId: null });
+    },
+    undo() {
+      doc.updateLayer(layerId, { assetId: beforeAssetId, maskAssetId: beforeMaskId });
     },
   };
 }

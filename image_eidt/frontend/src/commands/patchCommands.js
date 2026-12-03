@@ -101,23 +101,49 @@ export async function generatePatchFromActiveLayer() {
   }
 
   try {
-    const res = await pyapi.createMaskPatchImageData(
-      baseDataUrl,
-      sourceCanvas.toDataURL('image/png'),
-      maskDataUrl
-    );
+    const upload = async (/** @type {string} */ dataUrl) => {
+      const r = await pyapi.assetPut(dataUrl);
+      if (r?.error || !r?.assetId) throw new Error(r?.error || '上传图像缓存失败');
+      return /** @type {string} */ (r.assetId);
+    };
+    const [baseAssetId, rawAssetId, selectionAssetId] = await Promise.all([
+      upload(baseDataUrl),
+      upload(sourceCanvas.toDataURL('image/png')),
+      upload(maskDataUrl),
+    ]);
+    /** @type {import('../types.js').FuseParams} */
+    const params = { method: 'confidence', feather: 6, toneStrength: 1, align: true };
+    const box = { x: 0, y: 0, w: state.width, h: state.height };
+    const res = await pyapi.aiFuse({
+      baseAssetId,
+      rawAssetId,
+      contextBox: box,
+      box,
+      selectionAssetId,
+      mode: 'patch',
+      params,
+    });
     if (res?.error) throw new Error(res.error);
 
-    const patchAsset = await assets.loadFromDataUrl(res.imageData);
+    const patchAsset = await assets.loadFromDataUrl(res.imageData, { backendAssetId: res.assetId });
     const patchLayer = createLayer({
       kind: 'fused',
       name: `置信度补丁 · ${active.name}`,
       assetId: patchAsset.id,
       locked: false,
+      fuse: {
+        rawAssetId,
+        baseAssetId,
+        box,
+        contextBox: box,
+        selectionAssetId,
+        mode: 'patch',
+        params,
+      },
     });
     const insertAt = doc.getLayerIndex(active.id) + 1;
     await history.execute(addLayerCommand(patchLayer, insertAt));
-    showToast(`已生成置信度补丁「${patchLayer.name}」`, 'success');
+    showToast(`已生成补丁「${patchLayer.name}」，可在右侧「候选与融回」继续调融回参数`, 'success');
   } catch (err) {
     showToast(`生成补丁失败：${err instanceof Error ? err.message : String(err)}`, 'error');
   }
@@ -178,10 +204,8 @@ export async function cropFromLayerWithSelection() {
     }
   }
 
-  const [imgAsset, maskAsset] = await Promise.all([
-    assets.loadFromDataUrl(srcCrop.toDataURL('image/png')),
-    assets.loadFromDataUrl(maskCrop.toDataURL('image/png')),
-  ]);
+  const imgAsset = assets.fromCanvas(srcCrop);
+  const maskAsset = assets.fromCanvas(maskCrop);
 
   const newLayer = createLayer({
     kind: 'raster',

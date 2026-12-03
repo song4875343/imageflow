@@ -134,12 +134,12 @@ export function openColorBalanceDialog() {
       return;
     }
     session.render(values);
-    const dataUrl = session.exportResultDataUrl();
+    const resultCanvas = session.exportResultCanvas();
     const layerId = session.layerId;
     const beforeAssetId = session.beforeAssetId;
     closeColorBalanceDialog();
 
-    const nextAsset = await assets.loadFromDataUrl(dataUrl);
+    const nextAsset = assets.fromCanvas(resultCanvas);
     const cmd = replaceLayerAssetCommand(layerId, beforeAssetId, nextAsset.id, '色彩平衡');
     if (cmd) {
       await history.execute(cmd);

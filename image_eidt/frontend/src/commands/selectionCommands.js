@@ -140,8 +140,7 @@ export async function copySelectionToNewLayer() {
     bounds.h
   );
 
-  const dataUrl = crop.toDataURL('image/png');
-  const asset = await assets.loadFromDataUrl(dataUrl);
+  const asset = assets.fromCanvas(crop);
   const newLayer = createLayer({
     kind: 'raster',
     name: `${layer.name} 选区副本`,
@@ -193,7 +192,7 @@ export async function eraseSelectionOnActiveLayer() {
   ctx.drawImage(maskCanvas, 0, 0);
   ctx.restore();
 
-  const nextAsset = await assets.loadFromDataUrl(work.toDataURL('image/png'));
+  const nextAsset = assets.fromCanvas(work);
   const cmd = replaceLayerAssetCommand(
     layer.id,
     layer.assetId,

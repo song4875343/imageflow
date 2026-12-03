@@ -230,7 +230,7 @@ export function initAiPanel() {
     refBox.className = 'ref-dropzone';
     const refHead = document.createElement('div');
     refHead.className = 'form-row';
-    refHead.innerHTML = `<span>参考图（拖入图层或添加，主图=图1）</span>`;
+    refHead.innerHTML = `<span title="可从图层面板拖入图层，或点右侧按钮添加；主图为图1，参考图从图2起编号">参考图（主图=图1）</span>`;
     const refBtns = document.createElement('div');
     refBtns.className = 'form-actions';
     const addFileRef = document.createElement('button');

@@ -168,12 +168,12 @@ export function openColorMatchDialog() {
 
   const apply = async () => {
     session.render(refLayerId, opts);
-    const dataUrl = session.exportResultDataUrl();
+    const resultCanvas = session.exportResultCanvas();
     const layerId = session.layerId;
     const beforeAssetId = session.beforeAssetId;
     closeColorMatchDialog();
 
-    const nextAsset = await assets.loadFromDataUrl(dataUrl);
+    const nextAsset = assets.fromCanvas(resultCanvas);
     const cmd = replaceLayerAssetCommand(layerId, beforeAssetId, nextAsset.id, '颜色匹配');
     if (cmd) {
       await history.execute(cmd);

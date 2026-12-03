@@ -151,7 +151,7 @@ async function rasterizeAnnotationItems(items) {
   for (const item of items) {
     drawAnnotationItem(ctx, item);
   }
-  return assets.loadFromDataUrl(canvas.toDataURL('image/png'));
+  return assets.fromCanvas(canvas);
 }
 
 /**
