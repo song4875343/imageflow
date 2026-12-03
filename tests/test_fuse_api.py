@@ -12,6 +12,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parents[1] / "image_eidt"))
 import app
 import image_edit
+from api import editor_api as editor_api_module
 
 
 def sample_images(size=(96, 96)):
@@ -68,9 +69,9 @@ class FuseApiTests(unittest.TestCase):
             "key": "k",
         }
         with (
-            patch.object(app, "load_generation_mode", return_value="api"),
-            patch.object(app, "get_model_config", return_value=fake_model),
-            patch.object(app, "_notify_windows"),
+            patch.object(editor_api_module, "load_generation_mode", return_value="api"),
+            patch.object(editor_api_module, "get_model_config", return_value=fake_model),
+            patch.object(editor_api_module, "_notify_windows"),
             patch.object(image_edit, "edit_patch", return_value=[generated]),
         ):
             gen_raw = editor_api.ai_generate(

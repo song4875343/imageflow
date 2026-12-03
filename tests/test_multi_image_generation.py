@@ -20,6 +20,8 @@ sys.modules.setdefault(
 sys.modules.setdefault("requests", SimpleNamespace())
 sys.path.insert(0, str(Path(__file__).parents[1] / "image_eidt"))
 import image_edit
+from core.providers import gpt as gpt_provider
+from core.providers import legacy as legacy_provider
 
 
 def encoded_png(color, size=(32, 32)):
@@ -99,8 +101,8 @@ class MultiImageGenerationTests(unittest.TestCase):
             "model": "gpt-image-2",
             "baseurl": "https://example.test/v1",
         }
-        with patch.object(image_edit, "get_model_config", return_value=config), patch.object(
-            image_edit, "_model_client", return_value=client
+        with patch.object(gpt_provider, "get_model_config", return_value=config), patch.object(
+            gpt_provider, "_model_client", return_value=client
         ):
             results = image_edit.edit_patch_gpt(
                 Image.new("RGB", (32, 32)), model=config["id"], count=2
@@ -119,8 +121,8 @@ class MultiImageGenerationTests(unittest.TestCase):
             "model": "nano-banana",
             "baseurl": "https://example.test/v1",
         }
-        with patch.object(image_edit, "get_model_config", return_value=config), patch.object(
-            image_edit, "_model_client", return_value=client
+        with patch.object(legacy_provider, "get_model_config", return_value=config), patch.object(
+            legacy_provider, "_model_client", return_value=client
         ):
             results = image_edit.edit_patch_legacy(
                 Image.new("RGB", (32, 32)), model=config["id"], count=2
@@ -137,8 +139,8 @@ class MultiImageGenerationTests(unittest.TestCase):
             "model": "nano-banana",
             "baseurl": "https://example.test/v1",
         }
-        with patch.object(image_edit, "get_model_config", return_value=config), patch.object(
-            image_edit, "_model_client", return_value=client
+        with patch.object(legacy_provider, "get_model_config", return_value=config), patch.object(
+            legacy_provider, "_model_client", return_value=client
         ):
             results = image_edit.edit_patch_legacy(
                 Image.new("RGB", (32, 32)), model=config["id"], count=2
@@ -155,8 +157,8 @@ class MultiImageGenerationTests(unittest.TestCase):
             "model": "gemini-image",
             "baseurl": "https://example.test/v1",
         }
-        with patch.object(image_edit, "get_model_config", return_value=config), patch.object(
-            image_edit, "_model_client", return_value=client
+        with patch.object(legacy_provider, "get_model_config", return_value=config), patch.object(
+            legacy_provider, "_model_client", return_value=client
         ), self.assertRaises(image_edit.OutputSizeMismatch) as raised:
             image_edit.edit_patch_legacy(
                 Image.new("RGB", (32, 32)),

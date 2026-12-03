@@ -228,18 +228,8 @@ export const pyapi = {
     );
   },
 
-  /**
-   * @param {string} baseImage
-   * @param {string} sourceLayerImage
-   * @param {string} selectionMask
-   */
-  createMaskPatchImageData(baseImage, sourceLayerImage, selectionMask) {
-    return callPyApi(
-      'create_mask_patch_image_data',
-      baseImage,
-      sourceLayerImage,
-      selectionMask
-    );
+  quitApp() {
+    return callPyApi('quit_app');
   },
 
   /**
