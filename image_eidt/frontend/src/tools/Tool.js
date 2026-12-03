@@ -1,5 +1,7 @@
 // @ts-check
 
+import { getToolMeta } from './toolMeta.js';
+
 /**
  * @typedef {import('../types.js').Tool} ToolInterface
  * Base class implementing the Tool interface (§5.2).
@@ -7,13 +9,16 @@
  */
 export class BaseTool {
   /**
-   * @param {{id: string, label: string, key: string, icon: string, cursor?: string, hintText?: string}} config
+   * Name, shortcut key and icon come from `toolMeta.js` (single source).
+   * @param {{id: string, cursor?: string, hintText?: string}} config
    */
   constructor(config) {
+    const meta = getToolMeta(config.id);
+    if (!meta) throw new Error(`未在 toolMeta.js 中登记的工具：${config.id}`);
     this.id = config.id;
-    this.label = config.label;
-    this.key = config.key;
-    this.icon = config.icon;
+    this.label = meta.label;
+    this.key = meta.key;
+    this.icon = meta.icon;
     this.cursor = config.cursor || 'default';
     this._hintText = config.hintText || '';
   }

@@ -51,15 +51,19 @@
 ```text
 imageflow/
 ├── image_eidt/
-│   ├── app.py                     # pywebview 桌面入口 + ImageEditorAPI + EROOM 打包
-│   ├── api/image_store.py         # 线程安全 LRU 图像资产缓存
+│   ├── app.py                     # pywebview 桌面入口（创建窗口、启动）
+│   ├── api/
+│   │   ├── editor_api.py          # ImageEditorAPI（前端 window.pywebview.api）
+│   │   ├── image_store.py         # 线程安全 LRU 图像资产缓存
+│   │   └── roomspace.py           # 空间设计（EROOM）页面打包
 │   ├── core/                      # 后端核心模块
 │   │   ├── model_config.py        # 模型配置读写与缺失自动从示例复制
 │   │   ├── fusion.py              # 对齐与融回算法 + 解耦 fuse_candidate
 │   │   ├── generation.py          # 解耦候选生成 generate_candidates
 │   │   ├── geometry.py            # 透视矫正几何工具
-│   │   └── notify.py              # Windows Toast 通知
-│   ├── image_edit.py              # 兼容层与模型服务商调用
+│   │   ├── notify.py              # Windows Toast 通知
+│   │   └── providers/             # 各服务商调用（gpt / legacy / modelscope / webridge）+ edit_patch 分发
+│   ├── image_edit.py              # 兼容导出层 + 旧版整合管线（测试基准）
 │   ├── image_models.example.json  # 示例模型配置（不含真实 Key）
 │   ├── image_models.json          # 本地模型配置（已忽略，不入库）
 │   └── frontend/                  # 零构建原生 ES 模块前端（无 node_modules）

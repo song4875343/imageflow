@@ -13,9 +13,6 @@ export class MoveTool extends BaseTool {
   constructor() {
     super({
       id: 'move',
-      label: '移动',
-      key: 'V',
-      icon: 'move',
       cursor: 'default',
       hintText: '拖动移动 · 方向键 1px · Shift+方向键 10px',
     });

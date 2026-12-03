@@ -9,9 +9,6 @@ export class MarkerTool extends BaseTool {
   constructor() {
     super({
       id: 'marker',
-      label: '标记点',
-      key: 'P',
-      icon: 'marker',
       cursor: 'crosshair',
       hintText: '点击画布放置编号标记点 · 选项栏可切换颜色或重置编号',
     });

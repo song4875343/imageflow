@@ -14,9 +14,6 @@ export class SelectBrushTool extends BaseTool {
   constructor() {
     super({
       id: 'selectBrush',
-      label: '选区画笔',
-      key: 'Shift+M',
-      icon: 'selectBrush',
       cursor: 'none',
       hintText: '涂抹加入选区 · Alt 临时擦除 · [ / ] 调笔宽',
     });

@@ -84,9 +84,6 @@ export class ColorSelectTool extends BaseTool {
   constructor() {
     super({
       id: 'colorSelect',
-      label: '按颜色选区',
-      key: 'W',
-      icon: 'colorSelect',
       cursor: 'crosshair',
       hintText: '点击图层取色建立选区 · Shift 加选 · Alt 减选 · 可点击「自动选文字色」',
     });

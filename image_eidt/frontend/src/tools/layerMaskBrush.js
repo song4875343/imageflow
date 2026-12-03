@@ -39,9 +39,6 @@ export class LayerMaskBrushTool extends RasterBrushTool {
   constructor() {
     super({
       id: 'layerMaskBrush',
-      label: '图层蒙版画笔',
-      key: 'Q',
-      icon: 'layerMaskBrush',
       cursor: 'none',
       hintText: '',
     });

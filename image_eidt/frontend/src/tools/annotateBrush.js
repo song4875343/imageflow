@@ -282,9 +282,6 @@ export class AnnotateBrushTool extends BaseTool {
   constructor() {
     super({
       id: 'annotateBrush',
-      label: '标注画笔',
-      key: 'B',
-      icon: 'annotateBrush',
       cursor: 'crosshair',
       hintText: '',
     });

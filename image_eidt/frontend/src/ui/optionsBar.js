@@ -539,7 +539,7 @@ export function initOptionsBar() {
     else if (toolId === 'text') renderTextOptions(contentEl);
     else if (toolId === 'marker') cleanupSub = renderMarkerOptions(contentEl);
     else if (toolId === 'zoom' || toolId === 'hand') renderViewOptions(contentEl);
-    else if (meta) contentEl.textContent = meta.hint;
+    else contentEl.textContent = toolManager.get(toolId)?.hint() ?? '';
   };
 
   sync(appStore.getState().activeToolId);

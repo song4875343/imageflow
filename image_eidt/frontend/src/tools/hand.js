@@ -8,9 +8,6 @@ export class HandTool extends BaseTool {
   constructor() {
     super({
       id: 'hand',
-      label: '抓手',
-      key: 'H',
-      icon: 'hand',
       cursor: 'grab',
       hintText: '拖动平移画布 · 滚轮缩放',
     });

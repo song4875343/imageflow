@@ -14,9 +14,6 @@ export class TextTool extends BaseTool {
   constructor() {
     super({
       id: 'text',
-      label: '文字',
-      key: 'T',
-      icon: 'text',
       cursor: 'text',
       hintText: '点击画布输入文字 · Enter 确认 · Esc 取消 · 双击已有文字可修改',
     });

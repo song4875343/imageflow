@@ -24,9 +24,6 @@ export class MarqueeTool extends BaseTool {
   constructor() {
     super({
       id: 'marquee',
-      label: '矩形选框',
-      key: 'M',
-      icon: 'marquee',
       cursor: 'crosshair',
       hintText: '拖动框选 · Shift 加选 · Alt 减选 · Esc 取消',
     });

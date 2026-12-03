@@ -7,9 +7,6 @@ export class ZoomTool extends BaseTool {
   constructor() {
     super({
       id: 'zoom',
-      label: '缩放',
-      key: 'Z',
-      icon: 'zoom',
       cursor: 'zoom-in',
       hintText: '点击放大 · Alt+点击缩小 · 滚轮缩放 · Ctrl+0 适应屏幕',
     });

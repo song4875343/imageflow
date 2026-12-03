@@ -141,7 +141,7 @@ image_eidt/
 │   └── image_store.py        # 图像资产缓存：put(image)->id / get(id) / drop(id)
 ├── core/                     # 由 image_edit.py 轻拆（只搬移，不改行为）
 │   ├── model_config.py       # 模型配置读写、生成方式、WebBridge 站点
-│   ├── providers/            # api_gpt.py / api_legacy.py / modelscope.py / webridge.py
+│   ├── providers/            # common.py / gpt.py / legacy.py / modelscope.py / webridge.py（__init__ 含 edit_patch 分发）
 │   ├── generation.py         # 只生成：返回原始结果 + 上下文框 + 元数据
 │   ├── fusion.py             # 对齐 + 融回全部算法
 │   ├── geometry.py           # 透视矫正、裁剪、缩放
@@ -517,11 +517,15 @@ AI 面板：描述、参考图、尺寸（自定义 W×H / 1K / 2K / 4K + 宽高
 每个任务完成后至少执行：
 
 ```powershell
-# Python 测试（必须全部通过；基线：14 个用例 OK）
+# Python 测试（必须全部通过；当前 22 个用例）
 uv run python -m unittest discover tests
 
 # 前端类型检查（仅开发期；不产生任何文件，不需要 node_modules）
 npx -y -p typescript@5.6.3 tsc -p image_eidt/frontend/jsconfig.json --noEmit
+
+# UI 回归：真实 WebView2 窗口里遍历菜单 / 工具 / 对话框做文字换行审计 + 截图 + 画笔性能预算
+# 改动任何界面或画布代码后必须执行，并亲自查看截图，不能只看脚本返回值
+uv run python scripts/ui_check.py --size 1280x800
 
 # 启动应用手动冒烟
 uv run python image_eidt/app.py
@@ -530,6 +534,12 @@ uv run python image_eidt/app.py
 `jsconfig.json` 建议配置：`{"compilerOptions":{"checkJs":true,"allowJs":true,"noEmit":true,"strict":true,"target":"ES2022","module":"ES2022","moduleResolution":"bundler","lib":["ES2022","DOM","DOM.Iterable"]},"include":["src/**/*.js","icons/**/*.js"]}`；fabric 全局用 `src/fabric-globals.d.ts`（`declare const fabric: any;`）声明。
 
 手动冒烟清单（每个里程碑末执行）：打开图片 → 加载参考图 → 移动/变换 → 建选区 → 局部修改生成 → 调融回参数 → 应用 → 撤销/重做 → 保存可见融合图 → 切换主题 → 切到空间设计再切回。
+
+验收原则（复核后补充）：
+- 「回归通过」必须验证功能的**结果**（例如图层确实带上 FuseInfo、面板确实出现参数控件），不能只检查按钮是否存在。
+- 性能预算：画笔单次移动 ≤ 4ms；3000×2000 图层一笔提交 ≤ 50ms；交互路径上禁止同步整图 `toDataURL` + 解码（用 `assets.fromCanvas()`）。
+- 布局：1280×800 下菜单项、按钮、选项栏、表单标签不得换行（`scripts/ui_check.py` 检测）。
+- 每个面板必须有空状态说明，告诉用户下一步做什么。
 
 调试：设置环境变量 `IMAGEFLOW_DEBUG=1` 启动可打开 pywebview 开发者工具。
 
@@ -556,6 +566,7 @@ uv run python image_eidt/app.py
 | 2026-12-03 | M5.1–M5.6 | Antigravity | 完成快捷键速查弹窗 `shortcutsDialog.js`（`?`）、命令面板 `commandPalette.js`（`Ctrl+K`）及 `帮助` 菜单联动；统一 14 个工具 `名称（键）` tooltip 与深浅主题滚动条/弹窗样式；优化性能（静态 Fabric 对象 `objectCaching: true`、rAF 渲染合帧、`assets.pruneUnused` 资产裁剪）；删除旧版 `image_eidt/index.html`、`color_selection.js`、`color_match.js` 及废弃 PPT API（`get_slide_data` / `get_hq_background`）；更新 `README.md` 与 `AGENTS.md`；执行 §8 全量回归：`tsc --noEmit` 零错误、`unittest` 21/21 通过、WebView2 M5 回归全部通过。全部里程碑 M0–M5 已完成，待用户手动试用确认（含 API / WebBridge 真实联网出图）后由用户决定是否合并回 `main` |
 | 2026-12-03 | 试用反馈热修 | Devin | (1) 橡皮擦 / 图层蒙版区分：新增 `tools/rasterBrush.js` 公共画笔管线，Q 画笔用红色半透明显示「已隐藏可恢复」区域，图层面板显示黑白蒙版缩略图（点击进入 Q），新增 `applyLayerMaskCommand`（应用蒙版）与删除蒙版；(2) 卡顿：画笔改为 rAF 合帧 + 脏矩形局部合成、不再每次 move 分配整幅画布；新增 `assets.fromCanvas()`，擦除 / 蒙版 / 复制 / 合并 / 调色 / 取图 / 标注等命令不再同步做整图 PNG 编码 + 解码（`dataUrl` 惰性生成）；3000×2000 图层一笔松手提交 87ms→9ms；(3) 新增右侧「调整」面板（色彩平衡 / 颜色匹配 / 自由变换 / 透视裁剪 / 生成补丁 / 从图层取图 / 蒙版操作）；生成补丁改走 `ai_fuse` 新增的 `mode='patch'`（默认参数与 `confidence_patch_layer` 像素一致，`tests/test_fuse_api.py` 新增用例），补丁图层带 FuseInfo 可在「候选与融回」再调参；该面板空状态改为操作步骤 + 「以当前图层生成补丁」按钮。`tsc` 零错误，`unittest` 22/22 通过，WebView2 冒烟通过 |
 | 2026-12-03 | 换行修复 + 复核 | Devin | 菜单下拉框改 `width: max-content`（原受 `.menu-group` 宽度约束固定 210px 导致长菜单项换行）；按钮 / 菜单项 / 选项栏 / 表单标签统一 `nowrap`，表单首列文字超长时省略号；参考图标题缩短；色彩平衡数值居中对齐；`shortcuts.js` 中橡皮擦 / 蒙版提示与工具提示同步。复核遗留见对话评价：后端未按 §5.1 拆 `api/editor_api.py` 与 `core/providers/`，旧 `expert_edit_image` / `generate_correction_overlay` / `create_mask_patch_image_data` 仍保留未被前端使用 |
+| 2026-12-03 | 复核遗留修复 | Devin | 后端按 §5.1 拆分：`ImageEditorAPI` 移至 `api/editor_api.py`，EROOM 打包移至 `api/roomspace.py`（输出与旧版逐字节一致），服务商调用移至 `core/providers/{common,gpt,legacy,modelscope,webridge}.py`，`app.py` 1337→42 行、`image_edit.py` 1248→466 行；删除前端不再调用的 `expert_edit_image` / `cancel_expert_edit` / `create_patch_image_data` / `create_mask_patch_image_data`；测试 mock 目标改到函数新所在模块（断言不变）。工具名称 / 键 / 图标单一来源 `tools/toolMeta.js`，提示只在工具 `hint()`；新增数值输入对话框，羽化 / 扩展 / 收缩选区可输入数值；文件菜单去掉重复的「保存图片…」（Ctrl+S = 保存选中图层），删除 `saveDialog.js`，新增「退出」（`quit_app`）。新增 `scripts/ui_check.py`（换行审计 + 截图 + 性能预算），§10 补验收原则。tsc 零错误、unittest 22/22、ui_check 1280×800 与 1440×900 均通过 |
 
 ---
 

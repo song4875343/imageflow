@@ -15,6 +15,8 @@ import {
 import {
   copySelectionToNewLayer,
   eraseSelectionOnActiveLayer,
+  expandContractSelectionCommand,
+  featherSelectionCommand,
 } from '../commands/selectionCommands.js';
 import { assets } from '../core/assets.js';
 import { doc } from '../core/document.js';
@@ -27,7 +29,7 @@ import { cloneTransform, createLayer } from '../core/layer.js';
 import { selection } from '../core/selection.js';
 import { viewport } from '../render/viewport.js';
 import { appStore } from '../state/store.js';
-import { openSaveDialog } from './dialogs/saveDialog.js';
+import { requestNumber } from './dialogs/numberDialog.js';
 import { showToast } from './toast.js';
 
 /**
@@ -173,19 +175,34 @@ export async function saveImage(mode) {
   }
 }
 
-export function promptSaveImage() {
-  if (!doc.hasDocument()) {
-    showToast('请先打开图片', 'info');
+/**
+ * Ask for a feather radius, then feather the current selection.
+ */
+export async function promptFeatherSelection() {
+  if (!selection.hasSelection()) {
+    showToast('请先建立选区', 'info');
     return;
   }
-  openSaveDialog({
-    onSaveSelected: () => {
-      void saveImage('selected');
-    },
-    onSaveComposite: () => {
-      void saveImage('composite');
-    },
-  });
+  const r = await requestNumber({ title: '羽化选区', label: '羽化半径', value: appStore.getState().selectionFeather || 8, min: 1, max: 64 });
+  if (r !== null) await featherSelectionCommand(r);
+}
+
+/**
+ * Ask for a pixel amount, then expand (dir=1) or contract (dir=-1) the current selection.
+ * @param {1|-1} dir
+ */
+export async function promptExpandContractSelection(dir) {
+  if (!selection.hasSelection()) {
+    showToast('请先建立选区', 'info');
+    return;
+  }
+  const px = await requestNumber({ title: dir > 0 ? '扩展选区' : '收缩选区', label: dir > 0 ? '扩展量' : '收缩量', value: 2, min: 1, max: 200 });
+  if (px !== null) await expandContractSelectionCommand(px * dir);
+}
+
+export async function quitApp() {
+  if (hasPyApi()) await pyapi.quitApp();
+  else window.close();
 }
 
 export async function performUndo() {

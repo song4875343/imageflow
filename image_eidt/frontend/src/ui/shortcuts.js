@@ -1,5 +1,6 @@
 // @ts-check
 
+import { getToolMeta, TOOL_LIST } from '../tools/toolMeta.js';
 import { jobService } from '../ai/jobService.js';
 import {
   clearSelectionCommand,
@@ -30,35 +31,14 @@ import {
 } from './dialogs/colorBalanceDialog.js';
 import { closeColorMatchDialog } from './dialogs/colorMatchDialog.js';
 import { closeModelDialog } from './dialogs/modelDialog.js';
-import { closeSaveDialog } from './dialogs/saveDialog.js';
+import { closeNumberDialog } from './dialogs/numberDialog.js';
 import {
   closeShortcutsDialog,
   openShortcutsDialog,
 } from './dialogs/shortcutsDialog.js';
 import { showToast } from './toast.js';
 
-/**
- * Single source of truth for tool definitions & keyboard shortcuts (§6.2).
- * @typedef {{id: string, group: string, label: string, key: string, icon: string, hint: string}} ToolMeta
- */
-
-/** @type {ToolMeta[]} */
-export const TOOL_LIST = [
-  { id: 'move', group: 'move', label: '移动', key: 'V', icon: 'move', hint: '拖动移动 · 方向键 1px · Shift+方向键 10px' },
-  { id: 'transform', group: 'move', label: '自由变换', key: 'Ctrl+T', icon: 'transform', hint: '拖角缩放 · Shift 等比 · 顶部手柄旋转 · Enter 确认 · Esc 取消' },
-  { id: 'marquee', group: 'select', label: '矩形选框', key: 'M', icon: 'marquee', hint: '拖动框选 · Shift 加选 · Alt 减选' },
-  { id: 'lasso', group: 'select', label: '套索 / 多边形套索', key: 'L', icon: 'lasso', hint: '套索：按住拖动；多边形：左击加点 · 双击或 Ctrl+左击闭合 · 右击结束' },
-  { id: 'selectBrush', group: 'select', label: '选区画笔', key: 'Shift+M', icon: 'selectBrush', hint: '涂抹加入选区 · Alt 擦除' },
-  { id: 'colorSelect', group: 'select', label: '按颜色选区', key: 'W', icon: 'colorSelect', hint: '点击取色建立选区 · Shift 加选' },
-  { id: 'eraser', group: 'retouch', label: '橡皮擦', key: 'E', icon: 'eraser', hint: '直接删除像素（只能撤销找回）· 有选区时只在选区内' },
-  { id: 'layerMaskBrush', group: 'retouch', label: '图层蒙版画笔', key: 'Q', icon: 'layerMaskBrush', hint: '只隐藏不删除，红色为已隐藏、可用白色涂回 · X 切换黑白' },
-  { id: 'perspectiveCrop', group: 'retouch', label: '透视裁剪', key: 'C', icon: 'perspectiveCrop', hint: '拖动四角 · Enter 拉正为新图层 · Esc 取消' },
-  { id: 'annotateBrush', group: 'annotate', label: '标注画笔', key: 'B', icon: 'annotateBrush', hint: '涂鸦 / 折线 / 矩形 / 箭头标注' },
-  { id: 'text', group: 'annotate', label: '文字', key: 'T', icon: 'text', hint: '点击放置文字 · 双击编辑' },
-  { id: 'marker', group: 'annotate', label: '标记点', key: 'P', icon: 'marker', hint: '点击放置编号标记' },
-  { id: 'hand', group: 'view', label: '抓手', key: 'H', icon: 'hand', hint: '拖动平移' },
-  { id: 'zoom', group: 'view', label: '缩放', key: 'Z', icon: 'zoom', hint: '点击放大 · Alt 缩小 · 滚轮缩放' },
-];
+export { getToolMeta, TOOL_LIST };
 
 /** @type {Array<{label: string, key: string}>} */
 export const GLOBAL_SHORTCUTS = [
@@ -71,7 +51,9 @@ export const GLOBAL_SHORTCUTS = [
   { label: '合并选中图层', key: 'Ctrl+E' },
   { label: '自由变换', key: 'Ctrl+T' },
   { label: '色彩平衡', key: 'Ctrl+B' },
-  { label: '全选 / 取消选区 / 反选', key: 'Ctrl+A / Ctrl+D / Ctrl+Shift+I' },
+  { label: '全选', key: 'Ctrl+A' },
+  { label: '取消选区', key: 'Ctrl+D' },
+  { label: '反选', key: 'Ctrl+Shift+I' },
   { label: '擦除选区 / 删除图层', key: 'Delete' },
   { label: '提交 AI 生成', key: 'Ctrl+Enter' },
   { label: '适应屏幕 / 100%', key: 'Ctrl+0 / Ctrl+1' },
@@ -83,13 +65,6 @@ export const GLOBAL_SHORTCUTS = [
   { label: '快捷键速查', key: '?' },
 ];
 
-/**
- * @param {string} id
- * @returns {ToolMeta|undefined}
- */
-export function getToolMeta(id) {
-  return TOOL_LIST.find((t) => t.id === id);
-}
 
 /**
  * @param {EventTarget|null} target
@@ -149,7 +124,7 @@ export function initShortcuts(hooks) {
     const keyLower = e.key.toLowerCase();
 
     if (e.key === 'Escape') {
-      closeSaveDialog();
+      closeNumberDialog();
       closeModelDialog();
       closeColorBalanceDialog();
       closeColorMatchDialog();

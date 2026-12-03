@@ -22,9 +22,6 @@ export class LassoTool extends BaseTool {
   constructor() {
     super({
       id: 'lasso',
-      label: '套索 / 多边形套索',
-      key: 'L',
-      icon: 'lasso',
       cursor: 'crosshair',
       hintText: '',
     });

@@ -89,9 +89,6 @@ export class TransformTool extends BaseTool {
   constructor() {
     super({
       id: 'transform',
-      label: '自由变换',
-      key: 'Ctrl+T',
-      icon: 'transform',
       cursor: 'default',
       hintText: '拖角缩放 · Shift 等比 · 顶部手柄旋转 · Enter 确认 · Esc 取消',
     });

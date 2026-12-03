@@ -10,9 +10,6 @@ export class EraserTool extends RasterBrushTool {
   constructor() {
     super({
       id: 'eraser',
-      label: '橡皮擦',
-      key: 'E',
-      icon: 'eraser',
       cursor: 'none',
       hintText: '直接删除像素（破坏性，只能撤销找回）· 想以后还能恢复请用图层蒙版 Q · 有选区时只在选区内 · [ / ] 调笔宽',
     });

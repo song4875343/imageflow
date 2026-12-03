@@ -23,9 +23,6 @@ export class PerspectiveCropTool extends BaseTool {
   constructor() {
     super({
       id: 'perspectiveCrop',
-      label: '透视裁剪',
-      key: 'C',
-      icon: 'perspectiveCrop',
       cursor: 'crosshair',
       hintText: '拖动四个角点对齐四边形 · Enter 拉正为新图层 · Esc 取消',
     });
