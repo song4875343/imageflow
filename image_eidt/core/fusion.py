@@ -726,6 +726,7 @@ def prepare_local_context(
 
 
 FUSE_METHOD_LABELS = {
+    "raw": "原始未调节",
     "original": "原始多频段",
     "color_light": "色光优先",
     "confidence": "置信度自适应",
@@ -734,6 +735,21 @@ FUSE_METHOD_LABELS = {
     "pre_alignment": "未对齐生成图",
     "direct": "整图生成",
 }
+
+
+def _raw_masked_overlay(source_rgb, mask_l, feather):
+    """Return an RGBA overlay with untouched source_rgb pixels and optional edge-only alpha feathering."""
+    rgb = np.asarray(source_rgb.convert("RGB"), dtype=np.uint8)
+    mask_arr = np.asarray(mask_l.convert("L"), dtype=np.uint8)
+    if feather > 0:
+        mask_level = mask_arr.astype(np.float32) / 255.0
+        soft = _inner_alpha(mask_level, float(feather))
+        soft = np.clip(soft, 0.0, 1.0) * (mask_arr > 0)
+        alpha = np.clip(soft * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    else:
+        alpha = mask_arr
+    rgba = np.dstack([rgb, alpha])
+    return Image.fromarray(rgba, "RGBA")
 
 
 def _run_local_method(method, context, generated_target, local_target, feather, context_mask):
@@ -782,7 +798,8 @@ def fuse_candidate(
     """Decoupled fusion step (D10): fuse one raw candidate into base_image with tunable params."""
     params = dict(params or {})
     method = str(params.get("method") or "confidence").strip().lower()
-    feather = max(1, int(params.get("feather", FEATHER_PIXELS)))
+    raw_feather = max(0, int(params.get("feather", FEATHER_PIXELS)))
+    feather = max(1, raw_feather)
     tone_strength = float(params.get("toneStrength", 1.0))
     tone_strength = max(0.0, min(1.0, tone_strength))
     align = bool(params.get("align", True))
@@ -811,6 +828,14 @@ def fuse_candidate(
             )
         else:
             aligned, alignment = candidate, unchanged_align
+        if method == "raw":
+            patch = _raw_masked_overlay(aligned, effective_mask, raw_feather)
+            return {
+                "overlayImage": patch,
+                "overlay": {"x": 0, "y": 0, "w": page.width, "h": page.height},
+                "alignment": alignment,
+                "label": FUSE_METHOD_LABELS["raw"],
+            }
         full_box = (0, 0, page.width, page.height)
         corrected = _run_local_method(
             method, page, aligned, full_box, feather, effective_mask
@@ -878,6 +903,13 @@ def fuse_candidate(
                 "overlay": {"x": 0, "y": 0, "w": page.width, "h": page.height},
                 "alignment": alignment,
                 "label": FUSE_METHOD_LABELS["pre_alignment"],
+            }
+        if method == "raw":
+            return {
+                "overlayImage": _raw_masked_overlay(aligned, editable_mask, raw_feather),
+                "overlay": {"x": 0, "y": 0, "w": page.width, "h": page.height},
+                "alignment": alignment,
+                "label": FUSE_METHOD_LABELS["raw"],
             }
 
         corrected = _run_local_method(
@@ -949,6 +981,21 @@ def fuse_candidate(
         if aligned_context.size != context.size:
             aligned_context = aligned_context.resize(context.size, Image.Resampling.LANCZOS)
         alignment = unchanged_align
+
+    if method == "raw":
+        if context_mask is not None:
+            local_mask = context_mask
+        else:
+            lx1, ly1, lx2, ly2 = _clamp_box(local_target, context.width, context.height)
+            mask_arr = np.zeros((context.height, context.width), dtype=np.uint8)
+            mask_arr[ly1:ly2, lx1:lx2] = 255
+            local_mask = Image.fromarray(mask_arr, "L")
+        return {
+            "overlayImage": _raw_masked_overlay(aligned_context, local_mask, raw_feather),
+            "overlay": {"x": ox1, "y": oy1, "w": ox2 - ox1, "h": oy2 - oy1},
+            "alignment": alignment,
+            "label": FUSE_METHOD_LABELS["raw"],
+        }
 
     generated_target = aligned_context.crop(local_target)
     corrected_context = _run_local_method(

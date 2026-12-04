@@ -1,5 +1,7 @@
 // @ts-check
 
+import { refreshCandidatePreview } from '../ai/fuse.js';
+import { variants } from '../ai/variants.js';
 import { hasPyApi, pyapi } from '../bridge/pyapi.js';
 import { assets } from '../core/assets.js';
 import { doc } from '../core/document.js';
@@ -11,6 +13,7 @@ import { history } from '../core/history.js';
 import { createLayer } from '../core/layer.js';
 import { computeOpaqueBounds } from '../core/raster.js';
 import { selection } from '../core/selection.js';
+import { busy } from '../state/busy.js';
 import { toolManager } from '../tools/toolManager.js';
 import { showToast } from '../ui/toast.js';
 import { addLayerCommand } from './layerCommands.js';
@@ -85,22 +88,35 @@ export async function generatePatchFromActiveLayer() {
     return;
   }
 
-  const baseDataUrl = exportBaseExcludingLayer(active.id);
-  const sourceCanvas = renderLayerToDocCanvas(active);
-  if (!baseDataUrl || !sourceCanvas) {
-    showToast('无法准备补丁融合图像', 'error');
+  if (busy.isBusy('patch-prepare')) {
     return;
   }
 
-  const maskDataUrl = selection.hasSelection()
-    ? selection.exportMaskDataUrl()
-    : buildAlphaMaskDataUrl(sourceCanvas);
-  if (!maskDataUrl) {
-    showToast('无法建立补丁蒙版', 'error');
-    return;
-  }
+  busy.begin('patch-prepare', {
+    label: `正在准备「${active.name}」补丁融回预览…`,
+    kind: 'patch',
+    delayMs: 0,
+  });
+  // Yield one frame so the frosted pill & button loading state paint before heavy PNG encoding
+  await new Promise((r) => requestAnimationFrame(() => r(undefined)));
 
   try {
+    const baseDataUrl = exportBaseExcludingLayer(active.id);
+    const sourceCanvas = renderLayerToDocCanvas(active);
+    if (!baseDataUrl || !sourceCanvas) {
+      showToast('无法准备补丁融合图像', 'error');
+      return;
+    }
+
+    const maskDataUrl = selection.hasSelection()
+      ? selection.exportMaskDataUrl()
+      : buildAlphaMaskDataUrl(sourceCanvas);
+    if (!maskDataUrl) {
+      showToast('无法建立补丁蒙版', 'error');
+      return;
+    }
+
+    const sourceDataUrl = sourceCanvas.toDataURL('image/png');
     const upload = async (/** @type {string} */ dataUrl) => {
       const r = await pyapi.assetPut(dataUrl);
       if (r?.error || !r?.assetId) throw new Error(r?.error || '上传图像缓存失败');
@@ -108,44 +124,41 @@ export async function generatePatchFromActiveLayer() {
     };
     const [baseAssetId, rawAssetId, selectionAssetId] = await Promise.all([
       upload(baseDataUrl),
-      upload(sourceCanvas.toDataURL('image/png')),
+      upload(sourceDataUrl),
       upload(maskDataUrl),
     ]);
-    /** @type {import('../types.js').FuseParams} */
-    const params = { method: 'confidence', feather: 6, toneStrength: 1, align: true };
     const box = { x: 0, y: 0, w: state.width, h: state.height };
-    const res = await pyapi.aiFuse({
-      baseAssetId,
-      rawAssetId,
-      contextBox: box,
-      box,
-      selectionAssetId,
+    variants.setBatch({
       mode: 'patch',
-      params,
+      baseBackendAssetId: baseAssetId,
+      selectionBackendAssetId: selectionAssetId,
+      box,
+      modelLabel: `补丁源：${active.name}`,
+      sourceLayerId: active.id,
+      sourceLayerName: active.name,
+      candidates: [
+        {
+          id: `patch-${Date.now()}`,
+          backendAssetId: rawAssetId,
+          contextBox: box,
+          width: state.width,
+          height: state.height,
+          sourceIndex: 1,
+          imageData: sourceDataUrl,
+        },
+      ],
     });
-    if (res?.error) throw new Error(res.error);
-
-    const patchAsset = await assets.loadFromDataUrl(res.imageData, { backendAssetId: res.assetId });
-    const patchLayer = createLayer({
-      kind: 'fused',
-      name: `置信度补丁 · ${active.name}`,
-      assetId: patchAsset.id,
-      locked: false,
-      fuse: {
-        rawAssetId,
-        baseAssetId,
-        box,
-        contextBox: box,
-        selectionAssetId,
-        mode: 'patch',
-        params,
-      },
-    });
-    const insertAt = doc.getLayerIndex(active.id) + 1;
-    await history.execute(addLayerCommand(patchLayer, insertAt));
-    showToast(`已生成补丁「${patchLayer.name}」，可在右侧「候选与融回」继续调融回参数`, 'success');
+    busy.update('patch-prepare', { label: '正在计算补丁融回预览…' });
+    await refreshCandidatePreview();
+    showToast(
+      `已进入补丁融回预览（来源：${active.name}），可在右侧「候选与融回」切换算法、实时预览并应用`,
+      'success'
+    );
   } catch (err) {
+    variants.clear();
     showToast(`生成补丁失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+  } finally {
+    busy.end('patch-prepare');
   }
 }
 

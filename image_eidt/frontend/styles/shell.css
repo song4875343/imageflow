@@ -313,4 +313,11 @@ body.mode-roomspace #roomspace-workspace {
 .statusbar-pill {
   font-family: var(--font-mono);
   color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.statusbar-pill.busy {
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-weight: 500;
 }

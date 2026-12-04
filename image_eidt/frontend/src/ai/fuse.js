@@ -7,8 +7,20 @@ import { doc } from '../core/document.js';
 import { history } from '../core/history.js';
 import { createLayer } from '../core/layer.js';
 import { viewport } from '../render/viewport.js';
+import { busy } from '../state/busy.js';
 import { showToast } from '../ui/toast.js';
 import { variants } from './variants.js';
+
+/** @type {Record<string, string>} */
+const METHOD_LABELS = {
+  confidence: '置信度自适应',
+  color_light: '色光优先',
+  original: '原始多频段',
+  multiband: 'Lab 多频段',
+  raw: '原始未调节',
+  full_original: '对位后整图',
+  pre_alignment: '未对齐生成图',
+};
 
 /** @param {string} dataUrl @returns {Promise<HTMLImageElement>} */
 function decodeImg(dataUrl) {
@@ -34,6 +46,12 @@ export async function refreshCandidatePreview() {
 
   const seq = ++previewReqSeq;
   variants.setFusing(true);
+  const methodLabel = METHOD_LABELS[state.fuseParams.method] || state.fuseParams.method;
+  busy.begin('fuse-preview', {
+    label: `正在计算「${methodLabel}」融回预览…`,
+    kind: 'fuse',
+    delayMs: 150,
+  });
 
   try {
     // Full-image mode without selection doesn't need fusion; preview raw candidate directly
@@ -76,6 +94,10 @@ export async function refreshCandidatePreview() {
     if (seq !== previewReqSeq) return;
     variants.setFusing(false);
     showToast(`融回预览失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+  } finally {
+    if (seq === previewReqSeq) {
+      busy.end('fuse-preview');
+    }
   }
 }
 
@@ -117,18 +139,51 @@ export async function applyCandidateAsFusedLayer() {
     params: { ...state.fuseParams },
   };
 
+  const isPatch = state.mode === 'patch';
   const layer = createLayer({
     kind: 'fused',
-    name: `AI 融合 · ${preview.label}`,
+    name: isPatch
+      ? `补丁 · ${preview.label}`
+      : `AI 融合 · ${preview.label}`,
     assetId: asset.id,
     transform: { x: preview.overlay.x, y: preview.overlay.y },
     locked: false,
     fuse: fuseInfo,
   });
 
+  const sourceLayerId = isPatch ? state.sourceLayerId : null;
+  const hideSource = isPatch && Boolean(sourceLayerId) && state.hideSourceOnApply;
+  const sourceLayer = sourceLayerId ? doc.getLayer(sourceLayerId) : null;
+  const prevSourceVisible = sourceLayer ? sourceLayer.visible : true;
+  const insertAt = sourceLayerId
+    ? doc.getLayerIndex(sourceLayerId) + 1
+    : undefined;
+
   variants.clear();
-  await history.execute(addLayerCommand(layer));
-  showToast(`已应用融合图层「${layer.name}」（选中该图层可随时再调融回参数）`, 'success');
+
+  if (hideSource && sourceLayerId && sourceLayer) {
+    const prevActive = doc.getState().activeLayerId;
+    await history.execute({
+      label: `应用补丁图层「${layer.name}」`,
+      do() {
+        doc.updateLayer(sourceLayerId, { visible: false });
+        doc.insertLayer(layer, insertAt);
+      },
+      undo() {
+        doc.removeLayer(layer.id);
+        doc.updateLayer(sourceLayerId, { visible: prevSourceVisible });
+        if (prevActive && doc.getLayer(prevActive)) {
+          doc.selectLayer(prevActive);
+        }
+      },
+    });
+  } else {
+    await history.execute(addLayerCommand(layer, insertAt));
+  }
+  showToast(
+    `已应用${isPatch ? '补丁' : '融合'}图层「${layer.name}」（选中该图层可随时再调融回参数）`,
+    'success'
+  );
 }
 
 /**
@@ -195,6 +250,12 @@ export function retuneFusedLayer(layerId, paramPatch, immediate = false) {
     if (!latest || !latest.fuse) return;
     const seq = ++retuneSeq;
     const fuse = latest.fuse;
+    const methodLabel = METHOD_LABELS[nextParams.method] || nextParams.method;
+    busy.begin('fuse-retune', {
+      label: `正在重算「${methodLabel}」融回…`,
+      kind: 'fuse',
+      delayMs: 150,
+    });
     try {
       const res = await pyapi.aiFuse({
         baseAssetId: fuse.baseAssetId,
@@ -215,7 +276,7 @@ export function retuneFusedLayer(layerId, paramPatch, immediate = false) {
       const beforeFuse = { ...fuse, params: { ...fuse.params } };
       const afterFuse = { ...fuse, params: { ...nextParams } };
       const beforeName = latest.name;
-      const afterName = `${fuse.mode === 'patch' ? '置信度补丁' : 'AI 融合'} · ${res.label || nextParams.method}`;
+      const afterName = `${fuse.mode === 'patch' ? '补丁' : 'AI 融合'} · ${res.label || nextParams.method}`;
 
       await history.execute({
         label: `调整融回参数「${afterName}」`,
@@ -236,6 +297,10 @@ export function retuneFusedLayer(layerId, paramPatch, immediate = false) {
       });
     } catch (err) {
       showToast(`重新融回失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      if (seq === retuneSeq) {
+        busy.end('fuse-retune');
+      }
     }
   };
 

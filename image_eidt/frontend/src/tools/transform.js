@@ -4,10 +4,12 @@ import {
   buildCropLayerToContentCommand,
   setLayerTransformCommand,
 } from '../commands/layerCommands.js';
+import { extractSelectionLayerForTransform } from '../commands/selectionCommands.js';
 import { assets } from '../core/assets.js';
 import { doc } from '../core/document.js';
 import { history } from '../core/history.js';
 import { cloneTransform } from '../core/layer.js';
+import { selection } from '../core/selection.js';
 import { setCustomOverlayDrawer } from '../render/overlays/brushCursor.js';
 import { renderer } from '../render/renderer.js';
 import { viewport } from '../render/viewport.js';
@@ -112,7 +114,9 @@ export class TransformTool extends BaseTool {
 
   enabled() {
     const layer = doc.getActiveLayer();
-    return Boolean(layer && layer.assetId && !layer.locked);
+    if (!layer || !layer.assetId) return false;
+    if (selection.hasSelection()) return true;
+    return !layer.locked;
   }
 
   isBusy() {
@@ -121,13 +125,23 @@ export class TransformTool extends BaseTool {
 
   activate() {
     activeInstance = this;
-    const layer = doc.getActiveLayer();
+    let layer = doc.getActiveLayer();
     if (!layer || !layer.assetId) {
       showToast('请先选中一个图片图层', 'info');
       toolManager.activate('move');
       return;
     }
-    if (layer.locked) {
+
+    // If a selection is active, float the selected pixels into a new unlocked layer (PS-like non-destructive transform)
+    if (selection.hasSelection()) {
+      const extracted = extractSelectionLayerForTransform();
+      if (!extracted) {
+        toolManager.activate('move');
+        return;
+      }
+      layer = extracted;
+      showToast('已将选区提取为新图层并进入自由变换（Enter 确认，Esc 取消）', 'info');
+    } else if (layer.locked) {
       showToast('当前图层已锁定，请解锁 🔒 后再自由变换', 'info');
       toolManager.activate('move');
       return;

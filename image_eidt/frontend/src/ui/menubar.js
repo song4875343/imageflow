@@ -41,6 +41,7 @@ import {
   toggleLayerVisibilityAction,
 } from './actions.js';
 import { openCommandPalette } from './commandPalette.js';
+import { openSelectionFillBar } from './contextBar.js';
 import { openColorBalanceDialog } from './dialogs/colorBalanceDialog.js';
 import { openColorMatchDialog } from './dialogs/colorMatchDialog.js';
 import { openModelDialog } from './dialogs/modelDialog.js';
@@ -112,6 +113,7 @@ function buildMenuDefs(hooks) {
         { label: '重做', shortcut: 'Ctrl+Shift+Z', action: () => void performRedo(), enabled: () => appStore.getState().canRedo },
         { label: '', divider: true },
         { label: '复制为新图层', shortcut: 'Ctrl+J', action: () => void duplicateOrCopySelectionAction(), enabled: hasActive },
+        { label: '填充背景色遮盖…', shortcut: 'Shift+F5', action: () => openSelectionFillBar(), enabled: hasSel },
         { label: '自由变换', shortcut: 'Ctrl+T', action: () => toolManager.activate('transform'), enabled: hasActive },
         { label: '删除 / 擦除选区', shortcut: 'Delete', action: () => void deleteSelectionOrLayerAction(), enabled: hasDoc },
         { label: '', divider: true },

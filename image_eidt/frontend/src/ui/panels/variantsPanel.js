@@ -10,6 +10,7 @@ import {
 import { variants, variantsStore } from '../../ai/variants.js';
 import { generatePatchFromActiveLayer } from '../../commands/patchCommands.js';
 import { doc, documentStore } from '../../core/document.js';
+import { busy, busyStore } from '../../state/busy.js';
 
 /**
  * Render reusable fusion parameter controls (used both for candidate preview and existing fused layers).
@@ -39,6 +40,7 @@ function buildFuseControls({ params, mode, alignment, onChange }) {
           ['color_light', '色光优先'],
           ['original', '原始多频段'],
           ['multiband', 'Lab 多频段'],
+          ['raw', '原始未调节'],
           ['full_original', '对位后整图'],
           ['pre_alignment', '未对齐生成图'],
         ]
@@ -47,6 +49,7 @@ function buildFuseControls({ params, mode, alignment, onChange }) {
           ['color_light', '色光优先'],
           ['original', '原始多频段'],
           ['multiband', 'Lab 多频段'],
+          ['raw', '原始未调节'],
         ];
   for (const [val, lbl] of methods) {
     const o = document.createElement('option');
@@ -55,20 +58,21 @@ function buildFuseControls({ params, mode, alignment, onChange }) {
     if (val === params.method) o.selected = true;
     mSel.appendChild(o);
   }
+  const isRaw = params.method === 'raw';
   mSel.addEventListener('change', () => {
     onChange({ method: /** @type {import('../../types.js').FuseMethod} */ (mSel.value) }, true);
   });
   mRow.appendChild(mSel);
   box.appendChild(mRow);
 
-  // Feather slider
+  // Feather slider (0..32; 0px gives hard unfeathered cutout in 'raw' mode)
   const fRow = document.createElement('label');
   fRow.className = 'fuse-slider-row';
   const fLbl = document.createElement('span');
   fLbl.textContent = '羽化';
   const fIn = document.createElement('input');
   fIn.type = 'range';
-  fIn.min = '1';
+  fIn.min = isRaw ? '0' : '1';
   fIn.max = '32';
   fIn.value = String(params.feather);
   const fVal = document.createElement('span');
@@ -81,7 +85,7 @@ function buildFuseControls({ params, mode, alignment, onChange }) {
   fRow.append(fLbl, fIn, fVal);
   box.appendChild(fRow);
 
-  // Tone strength slider
+  // Tone strength slider (disabled in 'raw' mode because raw skips all color/tone adjustment)
   const tRow = document.createElement('label');
   tRow.className = 'fuse-slider-row';
   const tLbl = document.createElement('span');
@@ -91,8 +95,12 @@ function buildFuseControls({ params, mode, alignment, onChange }) {
   tIn.min = '0';
   tIn.max = '100';
   tIn.value = String(Math.round(params.toneStrength * 100));
+  tIn.disabled = isRaw;
+  if (isRaw) {
+    tRow.title = '「原始未调节」不做色调/光照调整';
+  }
   const tVal = document.createElement('span');
-  tVal.textContent = `${Math.round(params.toneStrength * 100)}%`;
+  tVal.textContent = isRaw ? '关闭' : `${Math.round(params.toneStrength * 100)}%`;
   tIn.addEventListener('input', () => {
     const v = Number(tIn.value);
     tVal.textContent = `${v}%`;
@@ -162,31 +170,46 @@ export function initVariantsPanel() {
     const activeLayer = doc.getActiveLayer();
     container.innerHTML = '';
 
-    // Case A: Pending AI candidates waiting to be previewed, tuned, and applied
+    // Case A: Pending AI candidates or live Patch preview waiting to be tuned and applied
     if (vState.candidates.length > 0) {
-      const grid = document.createElement('div');
-      grid.className = 'variants-grid';
-      for (const cand of vState.candidates) {
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = `variant-card ${cand.id === vState.selectedId ? 'active' : ''}`;
-        card.innerHTML = `
-          <img src="${cand.imageData}" alt="候选 #${cand.sourceIndex}" />
-          <span class="variant-tag">#${cand.sourceIndex} · ${cand.width}×${cand.height}</span>
-        `;
-        card.addEventListener('click', () => {
-          variants.selectCandidate(cand.id);
-          void refreshCandidatePreview();
-        });
-        grid.appendChild(card);
+      const isPatch = vState.mode === 'patch';
+      if (isPatch) {
+        const heading = document.createElement('div');
+        heading.className = 'panel-placeholder';
+        heading.style.color = 'var(--text-primary)';
+        heading.textContent = `补丁融回预览：${vState.sourceLayerName || '当前图层'}`;
+        container.appendChild(heading);
+      } else {
+        const grid = document.createElement('div');
+        grid.className = 'variants-grid';
+        for (const cand of vState.candidates) {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `variant-card ${cand.id === vState.selectedId ? 'active' : ''}`;
+          card.innerHTML = `
+            <img src="${cand.imageData}" alt="候选 #${cand.sourceIndex}" />
+            <span class="variant-tag">#${cand.sourceIndex} · ${cand.width}×${cand.height}</span>
+          `;
+          card.addEventListener('click', () => {
+            variants.selectCandidate(cand.id);
+            void refreshCandidatePreview();
+          });
+          grid.appendChild(card);
+        }
+        container.appendChild(grid);
       }
-      container.appendChild(grid);
 
-      // Hold to compare original button
+      // Hold to compare original/base button
       const cmpBtn = document.createElement('button');
       cmpBtn.type = 'button';
       cmpBtn.className = 'btn btn-sm';
-      cmpBtn.textContent = vState.comparingOriginal ? '正在显示原图…' : '按住对比原图';
+      cmpBtn.textContent = vState.comparingOriginal
+        ? isPatch
+          ? '正在显示底图…'
+          : '正在显示原图…'
+        : isPatch
+          ? '按住对比底图'
+          : '按住对比原图';
       cmpBtn.addEventListener('pointerdown', () => variants.setComparingOriginal(true));
       cmpBtn.addEventListener('pointerup', () => variants.setComparingOriginal(false));
       cmpBtn.addEventListener('pointerleave', () => {
@@ -197,7 +220,7 @@ export function initVariantsPanel() {
       container.appendChild(cmpBtn);
 
       const needsFuse =
-        vState.mode === 'local' || Boolean(vState.selectionBackendAssetId);
+        isPatch || vState.mode === 'local' || Boolean(vState.selectionBackendAssetId);
 
       if (needsFuse) {
         const controls = buildFuseControls({
@@ -212,19 +235,37 @@ export function initVariantsPanel() {
         });
         container.appendChild(controls);
 
+        if (isPatch) {
+          const hideRow = document.createElement('label');
+          hideRow.className = 'opt-check';
+          hideRow.style.fontSize = '11px';
+          const hideCb = document.createElement('input');
+          hideCb.type = 'checkbox';
+          hideCb.checked = vState.hideSourceOnApply;
+          hideCb.addEventListener('change', () =>
+            variants.setHideSourceOnApply(hideCb.checked)
+          );
+          hideRow.append(hideCb, document.createTextNode('应用后隐藏源图层'));
+          container.appendChild(hideRow);
+        }
+
         const actions = document.createElement('div');
         actions.className = 'ai-btn-grid';
         const applyBtn = document.createElement('button');
         applyBtn.type = 'button';
         applyBtn.className = 'btn btn-sm btn-primary';
         applyBtn.disabled = vState.fusing || !vState.preview;
-        applyBtn.textContent = vState.fusing ? '融回计算中…' : '应用为融合图层';
+        applyBtn.textContent = vState.fusing
+          ? '融回计算中…'
+          : isPatch
+            ? '应用为补丁图层'
+            : '应用为融合图层';
         applyBtn.addEventListener('click', () => void applyCandidateAsFusedLayer());
 
         const discardBtn = document.createElement('button');
         discardBtn.type = 'button';
         discardBtn.className = 'btn btn-sm';
-        discardBtn.textContent = '放弃候选';
+        discardBtn.textContent = isPatch ? '取消预览' : '放弃候选';
         discardBtn.addEventListener('click', () => variants.clear());
 
         actions.append(applyBtn, discardBtn);
@@ -279,22 +320,23 @@ export function initVariantsPanel() {
     const steps = document.createElement('ol');
     steps.className = 'panel-steps';
     steps.innerHTML = `
-      <li><b>AI 局部修改</b>：建选区（M / L / W）→ 选区下方输入描述 → 生成，候选出现在这里，挑一张调融回后「应用」</li>
-      <li><b>补丁</b>：把参考图层摆到位 → 选中它 → 「生成补丁」，生成后选中补丁图层即可在这里再调</li>
+      <li><b>AI 局部修改</b>：建选区（M / L / W）→ 点选区栏「局部AI」输入描述 → 生成，候选出现在这里，挑一张调融回后「应用」</li>
+      <li><b>补丁预览</b>：选中非主图图层 → 点「生成补丁」进入实时预览，可切换算法（含「原始未调节」）、调羽化/色调/对位，满意后再点「应用」</li>
       <li>选中任意融合图层 / 补丁图层，这里都会显示它的融回参数</li>`;
     container.appendChild(steps);
 
     const state = doc.getState();
+    const patchBusy = busy.isBusy('patch-prepare');
     const canPatch = Boolean(activeLayer && activeLayer.assetId && activeLayer.id !== state.mainLayerId);
     const actions = document.createElement('div');
     actions.className = 'ai-btn-grid';
     const patchBtn = document.createElement('button');
     patchBtn.type = 'button';
-    patchBtn.className = 'btn btn-sm btn-primary';
-    patchBtn.textContent = '以当前图层生成补丁';
-    patchBtn.disabled = !canPatch;
+    patchBtn.className = 'btn btn-sm';
+    patchBtn.textContent = patchBusy ? '准备补丁中…' : '以当前图层生成补丁';
+    patchBtn.disabled = !canPatch || patchBusy;
     patchBtn.title = canPatch
-      ? `把「${activeLayer?.name}」按选区（无选区按其轮廓）融回底图`
+      ? `把「${activeLayer?.name}」按选区（无选区按其轮廓）融回底图并实时预览`
       : '请先在图层面板选中一个非主图的图片图层';
     patchBtn.addEventListener('click', () => void generatePatchFromActiveLayer());
     actions.appendChild(patchBtn);
@@ -302,10 +344,25 @@ export function initVariantsPanel() {
   };
 
   render();
+  let prevCandCount = variantsStore.getState().candidates.length;
   variantsStore.subscribe(
     (s) =>
-      `${s.candidates.length}:${s.selectedId}:${s.fusing}:${s.comparingOriginal}:${s.preview?.backendAssetId || ''}:${s.fuseParams.method}:${s.fuseParams.align}`,
-    scheduleRender
+      `${s.mode}:${s.candidates.length}:${s.selectedId}:${s.sourceLayerId || ''}:${s.hideSourceOnApply}:${s.fusing}:${s.comparingOriginal}:${s.preview?.backendAssetId || ''}:${s.fuseParams.method}:${s.fuseParams.align}`,
+    () => {
+      const nextCount = variantsStore.getState().candidates.length;
+      if (prevCandCount === 0 && nextCount > 0) {
+        const section = container.closest('.panel-section');
+        if (section) {
+          section.classList.remove('collapsed');
+          const chevron = section.querySelector('.panel-chevron');
+          if (chevron) chevron.textContent = '▾';
+          section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }
+      prevCandCount = nextCount;
+      scheduleRender();
+    }
   );
   documentStore.subscribe((s) => `${s.revision}:${s.activeLayerId}:${s.mainLayerId}`, scheduleRender);
+  busyStore.subscribe(() => busy.isBusy('patch-prepare'), scheduleRender);
 }

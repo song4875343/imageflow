@@ -217,6 +217,53 @@ class FuseApiTests(unittest.TestCase):
         self.assertEqual(base.size, tuned["overlayImage"].size)
         self.assertFalse(tuned["alignment"]["moved"])
 
+    def test_raw_method_preserves_unadjusted_pixels_across_all_modes(self):
+        base, generated, mask = sample_images()
+        gen_arr = np.asarray(generated)
+        mask_arr = np.asarray(mask)
+
+        # 1. Patch mode with raw + feather=0 + align=False keeps exact RGB inside mask
+        source = generated.convert("RGBA")
+        patch_res = image_edit.fuse_candidate(
+            base_image=base,
+            raw_image=source,
+            mode="patch",
+            selection_mask=mask,
+            params={"method": "raw", "feather": 0, "toneStrength": 1.0, "align": False},
+        )
+        self.assertEqual("原始未调节", patch_res["label"])
+        patch_arr = np.asarray(patch_res["overlayImage"])
+        self.assertTrue(np.array_equal(patch_arr[mask_arr > 0, :3], gen_arr[mask_arr > 0]))
+        self.assertTrue(np.all(patch_arr[mask_arr == 0, 3] == 0))
+
+        # 2. Full masked mode with raw + feather=0 + align=False keeps exact RGB inside mask
+        full_res = image_edit.fuse_candidate(
+            base_image=base,
+            raw_image=generated,
+            mode="full",
+            selection_mask=mask,
+            params={"method": "raw", "feather": 0, "toneStrength": 1.0, "align": False},
+        )
+        self.assertEqual("原始未调节", full_res["label"])
+        full_arr = np.asarray(full_res["overlayImage"])
+        self.assertTrue(np.array_equal(full_arr[mask_arr > 0, :3], gen_arr[mask_arr > 0]))
+        self.assertTrue(np.all(full_arr[mask_arr == 0, 3] == 0))
+
+        # 3. Local mode with raw + feather=6 keeps exact RGB while only softening edge alpha
+        local_res = image_edit.fuse_candidate(
+            base_image=base,
+            raw_image=generated,
+            mode="local",
+            box={"x": 24, "y": 24, "w": 48, "h": 48},
+            context_box={"x": 0, "y": 0, "w": 96, "h": 96},
+            selection_mask=mask,
+            params={"method": "raw", "feather": 6, "toneStrength": 1.0, "align": False},
+        )
+        self.assertEqual("原始未调节", local_res["label"])
+        local_arr = np.asarray(local_res["overlayImage"])
+        self.assertTrue(np.array_equal(local_arr[40:56, 40:56, :3], gen_arr[40:56, 40:56]))
+        self.assertTrue(np.all(local_arr[mask_arr == 0, 3] == 0))
+
 
 if __name__ == "__main__":
     unittest.main()

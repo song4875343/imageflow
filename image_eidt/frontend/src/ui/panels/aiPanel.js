@@ -8,24 +8,10 @@ import {
 import { jobService, jobStore } from '../../ai/jobService.js';
 import { modelSettings, modelStore } from '../../ai/modelSettings.js';
 import { hasPyApi, pyapi } from '../../bridge/pyapi.js';
-import {
-  cropFromLayerWithSelection,
-  generatePatchFromActiveLayer,
-} from '../../commands/patchCommands.js';
 import { doc } from '../../core/document.js';
 import { selection, selectionStore } from '../../core/selection.js';
-import { viewport } from '../../render/viewport.js';
-import { appStore } from '../../state/store.js';
 import { openModelDialog } from '../dialogs/modelDialog.js';
 import { showToast } from '../toast.js';
-
-const CONTEXT_BAR_TOOLS = new Set([
-  'move',
-  'marquee',
-  'lasso',
-  'selectBrush',
-  'colorSelect',
-]);
 
 async function pickReferenceFile() {
   if (!hasPyApi()) {
@@ -47,143 +33,7 @@ async function pickReferenceFile() {
   }
 }
 
-/**
- * Create & manage the contextual floating AI prompt bar positioned below the active selection (§6.1).
- */
-function initContextBar() {
-  const stage = document.getElementById('canvas-stage');
-  if (!stage) return;
-
-  const bar = document.createElement('div');
-  bar.id = 'context-bar';
-  bar.hidden = true;
-  bar.innerHTML = `
-    <span class="context-grip" title="拖动情境栏">⋮⋮</span>
-    <input type="text" id="ctx-prompt" placeholder="描述选区修改内容…" />
-    <select id="ctx-count" title="生成张数">
-      <option value="1">1张</option>
-      <option value="2">2张</option>
-      <option value="3">3张</option>
-      <option value="4">4张</option>
-    </select>
-    <button type="button" class="btn btn-sm btn-primary" id="ctx-submit">局部生成</button>
-    <button type="button" class="btn btn-sm" id="ctx-cancel" hidden>取消</button>
-  `;
-  stage.appendChild(bar);
-
-  const promptInput = /** @type {HTMLInputElement} */ (bar.querySelector('#ctx-prompt'));
-  const countSelect = /** @type {HTMLSelectElement} */ (bar.querySelector('#ctx-count'));
-  const submitBtn = /** @type {HTMLButtonElement} */ (bar.querySelector('#ctx-submit'));
-  const cancelBtn = /** @type {HTMLButtonElement} */ (bar.querySelector('#ctx-cancel'));
-  const grip = /** @type {HTMLElement} */ (bar.querySelector('.context-grip'));
-
-  /** @type {{dx: number, dy: number}} */
-  let userOffset = { dx: 0, dy: 0 };
-  let dragging = false;
-  let dragStartX = 0;
-  let dragStartY = 0;
-  let startOffX = 0;
-  let startOffY = 0;
-
-  grip.addEventListener('pointerdown', (e) => {
-    e.stopPropagation();
-    dragging = true;
-    dragStartX = e.clientX;
-    dragStartY = e.clientY;
-    startOffX = userOffset.dx;
-    startOffY = userOffset.dy;
-    grip.setPointerCapture(e.pointerId);
-  });
-  grip.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    userOffset = {
-      dx: startOffX + (e.clientX - dragStartX),
-      dy: startOffY + (e.clientY - dragStartY),
-    };
-    updatePosition();
-  });
-  grip.addEventListener('pointerup', (e) => {
-    dragging = false;
-    if (grip.hasPointerCapture(e.pointerId)) grip.releasePointerCapture(e.pointerId);
-  });
-
-  // Prevent stage pointer handlers from stealing clicks inside context bar
-  bar.addEventListener('pointerdown', (e) => e.stopPropagation());
-
-  promptInput.addEventListener('input', () => {
-    composer.setPrompt(promptInput.value);
-  });
-  promptInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && (e.ctrlKey || !e.shiftKey)) {
-      e.preventDefault();
-      void jobService.submit('local');
-    }
-  });
-  countSelect.addEventListener('change', () => {
-    composer.setCount(Number(countSelect.value));
-  });
-  submitBtn.addEventListener('click', () => {
-    void jobService.submit('local');
-  });
-  cancelBtn.addEventListener('click', () => {
-    void jobService.cancel();
-  });
-
-  const updatePosition = () => {
-    const app = appStore.getState();
-    const sel = selectionStore.getState();
-    const visible =
-      app.showContextBar &&
-      sel.hasSelection &&
-      Boolean(sel.bounds) &&
-      CONTEXT_BAR_TOOLS.has(app.activeToolId);
-
-    bar.hidden = !visible;
-    if (!visible || !sel.bounds) {
-      if (!sel.hasSelection) userOffset = { dx: 0, dy: 0 };
-      return;
-    }
-
-    const stageRect = stage.getBoundingClientRect();
-    const bottomCenter = viewport.docToScreen(
-      sel.bounds.x + sel.bounds.w / 2,
-      sel.bounds.y + sel.bounds.h
-    );
-    const barW = bar.offsetWidth || 380;
-    const barH = bar.offsetHeight || 40;
-    const left = Math.max(
-      12,
-      Math.min(stageRect.width - barW - 12, bottomCenter.x - barW / 2 + userOffset.dx)
-    );
-    const top = Math.max(
-      12,
-      Math.min(stageRect.height - barH - 12, bottomCenter.y + 12 + userOffset.dy)
-    );
-    bar.style.left = `${Math.round(left)}px`;
-    bar.style.top = `${Math.round(top)}px`;
-  };
-
-  const syncFields = () => {
-    const comp = composer.getState();
-    if (promptInput.value !== comp.prompt) promptInput.value = comp.prompt;
-    countSelect.value = String(comp.count);
-    const running = jobStore.getState().running;
-    submitBtn.hidden = running;
-    cancelBtn.hidden = !running;
-  };
-
-  syncFields();
-  updatePosition();
-  composerStore.subscribe((s) => `${s.prompt}:${s.count}`, syncFields);
-  jobStore.subscribe((s) => s.running, syncFields);
-  selectionStore.subscribe((s) => s.revision, updatePosition);
-  appStore.subscribe((s) => `${s.activeToolId}:${s.showContextBar}`, updatePosition);
-  viewport.subscribe(updatePosition);
-}
-
 export function initAiPanel() {
-  initContextBar();
-
   const container = document.getElementById('panel-ai');
   if (!container) return;
 
@@ -431,27 +281,6 @@ export function initAiPanel() {
       btnGrid.append(localBtn, fullBtn);
     }
     container.appendChild(btnGrid);
-
-    // 6. Patch & Crop-from-layer quick tools (M3.9)
-    const patchGrid = document.createElement('div');
-    patchGrid.className = 'ai-btn-grid';
-    const patchBtn = document.createElement('button');
-    patchBtn.type = 'button';
-    patchBtn.className = 'btn btn-sm';
-    patchBtn.textContent = '生成补丁';
-    patchBtn.title = '把选中非主图图层按选区/非透明轮廓置信度融回';
-    patchBtn.addEventListener('click', () => void generatePatchFromActiveLayer());
-
-    const cropBtn = document.createElement('button');
-    cropBtn.type = 'button';
-    cropBtn.className = 'btn btn-sm';
-    cropBtn.textContent = '从图层取图';
-    cropBtn.disabled = !hasSel;
-    cropBtn.title = hasSel ? '按选区从当前图层取图并附可涂抹蒙版' : '请先建立选区';
-    cropBtn.addEventListener('click', () => void cropFromLayerWithSelection());
-
-    patchGrid.append(patchBtn, cropBtn);
-    container.appendChild(patchGrid);
 
     if (prevFocusId === 'ai-prompt-input') {
       promptArea.focus();

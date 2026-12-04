@@ -27,11 +27,14 @@ import { createStore } from '../state/store.js';
 
 /**
  * @typedef VariantsState
- * @property {'local'|'full'} mode
+ * @property {'local'|'full'|'patch'} mode
  * @property {string|null} baseBackendAssetId
  * @property {string|null} selectionBackendAssetId
  * @property {import('../types.js').Box|null} box
  * @property {string} modelLabel
+ * @property {string|null} sourceLayerId
+ * @property {string} sourceLayerName
+ * @property {boolean} hideSourceOnApply
  * @property {CandidateItem[]} candidates
  * @property {string|null} selectedId
  * @property {import('../types.js').FuseParams} fuseParams
@@ -55,6 +58,9 @@ const initialVariantsState = {
   selectionBackendAssetId: null,
   box: null,
   modelLabel: '',
+  sourceLayerId: null,
+  sourceLayerName: '',
+  hideSourceOnApply: true,
   candidates: [],
   selectedId: null,
   fuseParams: { ...DEFAULT_FUSE_PARAMS },
@@ -65,11 +71,30 @@ const initialVariantsState = {
 
 export const variantsStore = createStore(initialVariantsState);
 
+/** @type {string|null} */
+let hiddenSourceLayerId = null;
+
+/**
+ * Keep the patch source layer temporarily hidden while previewing a patch over the base canvas.
+ * @param {string|null} nextSourceId
+ */
+function syncHiddenSourceLayer(nextSourceId) {
+  if (hiddenSourceLayerId && hiddenSourceLayerId !== nextSourceId) {
+    renderer.clearLayerPreview(hiddenSourceLayerId);
+    hiddenSourceLayerId = null;
+  }
+  if (nextSourceId) {
+    hiddenSourceLayerId = nextSourceId;
+    renderer.setLayerPreviewOpacity(nextSourceId, 0);
+  }
+}
+
 /**
  * Render the active candidate/fused preview directly onto the canvas (unless user holds "对比原图").
  */
 function syncPreviewOverlay() {
   const s = variantsStore.getState();
+  syncHiddenSourceLayer(s.mode === 'patch' && s.candidates.length > 0 ? s.sourceLayerId : null);
   if (!s.preview || s.comparingOriginal) {
     setCustomOverlayDrawer(null);
     renderer.requestRender();
@@ -103,13 +128,15 @@ export const variants = {
   },
 
   /**
-   * Replace the current candidate set after a generation job finishes.
+   * Replace the current candidate set after a generation job finishes or a patch preview starts.
    * @param {{
-   *   mode: 'local'|'full',
+   *   mode: 'local'|'full'|'patch',
    *   baseBackendAssetId: string|null,
    *   selectionBackendAssetId: string|null,
    *   box: import('../types.js').Box|null,
    *   modelLabel: string,
+   *   sourceLayerId?: string|null,
+   *   sourceLayerName?: string,
    *   candidates: CandidateItem[],
    * }} batch
    */
@@ -121,6 +148,9 @@ export const variants = {
       selectionBackendAssetId: batch.selectionBackendAssetId,
       box: batch.box,
       modelLabel: batch.modelLabel,
+      sourceLayerId: batch.sourceLayerId ?? null,
+      sourceLayerName: batch.sourceLayerName ?? '',
+      hideSourceOnApply: true,
       candidates: batch.candidates,
       selectedId: firstId,
       fuseParams: { ...DEFAULT_FUSE_PARAMS },
@@ -129,6 +159,11 @@ export const variants = {
       comparingOriginal: false,
     });
     syncPreviewOverlay();
+  },
+
+  /** @param {boolean} hide */
+  setHideSourceOnApply(hide) {
+    variantsStore.setState({ hideSourceOnApply: Boolean(hide) });
   },
 
   /** @param {string} id */
@@ -166,6 +201,9 @@ export const variants = {
     variantsStore.setState({
       candidates: [],
       selectedId: null,
+      sourceLayerId: null,
+      sourceLayerName: '',
+      hideSourceOnApply: true,
       preview: null,
       fusing: false,
       comparingOriginal: false,

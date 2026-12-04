@@ -53,10 +53,10 @@ export function renderLayerToDocCanvas(layer) {
 }
 
 /**
- * Export all visible layers composited onto the document canvas size (preserving RGBA).
- * @returns {string|null}
+ * Render all visible layers composited onto a document-sized RGBA canvas.
+ * @returns {HTMLCanvasElement|null}
  */
-export function exportVisibleCompositeDataUrl() {
+export function renderVisibleCompositeCanvas() {
   const state = doc.getState();
   if (state.width <= 0 || state.height <= 0 || state.layers.length === 0) {
     return null;
@@ -71,7 +71,16 @@ export function exportVisibleCompositeDataUrl() {
     if (!layer.visible) continue;
     drawLayerOnContext(ctx, layer);
   }
-  return canvas.toDataURL('image/png');
+  return canvas;
+}
+
+/**
+ * Export all visible layers composited onto the document canvas size (preserving RGBA).
+ * @returns {string|null}
+ */
+export function exportVisibleCompositeDataUrl() {
+  const canvas = renderVisibleCompositeCanvas();
+  return canvas ? canvas.toDataURL('image/png') : null;
 }
 
 /**

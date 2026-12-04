@@ -23,5 +23,7 @@ tmp/
 # WebBridge 下载产物
 webridge/downloads/
 
-# 本地模型配置（含 API Key，不入库）
+# 本地模型配置（含 API Key，不入库）与运行时主题偏好
 image_eidt/image_models.json
+image_eidt/theme.json
+image_eidt/api/theme.json

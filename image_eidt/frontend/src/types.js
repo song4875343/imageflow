@@ -14,7 +14,7 @@
  */
 
 /**
- * @typedef {'original'|'color_light'|'confidence'|'multiband'|'full_original'|'pre_alignment'} FuseMethod
+ * @typedef {'raw'|'original'|'color_light'|'confidence'|'multiband'|'full_original'|'pre_alignment'} FuseMethod
  */
 
 /**

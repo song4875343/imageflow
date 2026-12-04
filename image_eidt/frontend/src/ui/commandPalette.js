@@ -38,6 +38,7 @@ import {
   toggleLayerVisibilityAction,
 } from './actions.js';
 import { openColorBalanceDialog } from './dialogs/colorBalanceDialog.js';
+import { openSelectionFillBar } from './contextBar.js';
 import { openColorMatchDialog } from './dialogs/colorMatchDialog.js';
 import { openModelDialog } from './dialogs/modelDialog.js';
 import { openShortcutsDialog } from './dialogs/shortcutsDialog.js';
@@ -81,6 +82,7 @@ function buildCommands(hooks) {
     { category: '编辑', label: '撤销', shortcut: 'Ctrl+Z', keywords: 'undo', run: () => void performUndo() },
     { category: '编辑', label: '重做', shortcut: 'Ctrl+Shift+Z', keywords: 'redo', run: () => void performRedo() },
     { category: '编辑', label: '复制选区 / 复制图层', shortcut: 'Ctrl+J', keywords: 'duplicate copy', run: () => void duplicateOrCopySelectionAction() },
+    { category: '编辑', label: '填充背景色遮盖…', shortcut: 'Shift+F5', keywords: 'fill cover background mask', run: () => openSelectionFillBar() },
     { category: '编辑', label: '删除图层 / 擦除选区', shortcut: 'Delete', keywords: 'delete erase', run: () => void deleteSelectionOrLayerAction() },
     { category: '图像', label: '色彩平衡…', shortcut: 'Ctrl+B', keywords: 'color balance rgb', run: () => openColorBalanceDialog() },
     { category: '图像', label: '颜色匹配…', keywords: 'color match lab', run: () => openColorMatchDialog() },

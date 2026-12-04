@@ -26,6 +26,11 @@ import {
   openCommandPalette,
 } from './commandPalette.js';
 import {
+  closeContextBarSubmode,
+  openSelectionFillBar,
+} from './contextBar.js';
+import { closeCanvasContextMenu } from './contextMenu.js';
+import {
   closeColorBalanceDialog,
   openColorBalanceDialog,
 } from './dialogs/colorBalanceDialog.js';
@@ -48,6 +53,7 @@ export const GLOBAL_SHORTCUTS = [
   { label: '保存可见融合图', key: 'Ctrl+Shift+S' },
   { label: '撤销 / 重做', key: 'Ctrl+Z / Ctrl+Shift+Z' },
   { label: '复制选区 / 复制图层', key: 'Ctrl+J' },
+  { label: '填充背景色遮盖', key: 'Shift+F5' },
   { label: '合并选中图层', key: 'Ctrl+E' },
   { label: '自由变换', key: 'Ctrl+T' },
   { label: '色彩平衡', key: 'Ctrl+B' },
@@ -130,9 +136,19 @@ export function initShortcuts(hooks) {
       closeColorMatchDialog();
       closeShortcutsDialog();
       closeCommandPalette();
+      closeCanvasContextMenu();
+      if (closeContextBarSubmode()) {
+        return;
+      }
       if (!editing) {
         toolManager.handleEscape();
       }
+      return;
+    }
+
+    if (e.shiftKey && e.key === 'F5' && !ctrl && !e.altKey) {
+      e.preventDefault();
+      openSelectionFillBar();
       return;
     }
 

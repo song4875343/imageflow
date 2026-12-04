@@ -1,6 +1,9 @@
 // @ts-check
 
-import { executeSelectionMutation } from '../commands/selectionCommands.js';
+import {
+  clearSelectionCommand,
+  executeSelectionMutation,
+} from '../commands/selectionCommands.js';
 import { doc } from '../core/document.js';
 import { selection } from '../core/selection.js';
 import { setLassoPreview } from '../render/overlays/brushCursor.js';
@@ -53,11 +56,17 @@ export class LassoTool extends BaseTool {
   _finishPolygon() {
     const pts = this._points.slice();
     const op = this._op;
+    const strokeMode = this._strokeMode;
     this.cancel();
-    if (pts.length < 3) return;
+    if (pts.length < 3) {
+      if (strokeMode === 'freehand' && op === 'replace' && selection.hasSelection()) {
+        void clearSelectionCommand();
+      }
+      return;
+    }
     const feather = appStore.getState().selectionFeather;
     void executeSelectionMutation(
-      this._strokeMode === 'polygon' ? '多边形套索选区' : '自由套索选区',
+      strokeMode === 'polygon' ? '多边形套索选区' : '自由套索选区',
       () => selection.applyPolygon(pts, op, feather)
     );
   }

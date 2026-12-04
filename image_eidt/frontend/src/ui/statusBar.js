@@ -26,7 +26,10 @@ export function initStatusBar() {
 
   /** @param {string} status */
   const renderJob = (status) => {
-    if (jobEl) jobEl.textContent = status;
+    if (!jobEl) return;
+    const isBusy = Boolean(status && status !== '就绪');
+    jobEl.classList.toggle('busy', isBusy);
+    jobEl.textContent = status;
   };
 
   const state = appStore.getState();

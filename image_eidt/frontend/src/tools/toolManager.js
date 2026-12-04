@@ -54,6 +54,11 @@ export const toolManager = {
     return activeTool;
   },
 
+  /** @returns {boolean} */
+  isActiveToolBusy() {
+    return Boolean(activeTool?.isBusy?.());
+  },
+
   /**
    * Switch active tool, always deactivating the previous one first (D8).
    * @param {string} id

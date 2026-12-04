@@ -4,6 +4,7 @@ import { hasPyApi, pyapi } from '../bridge/pyapi.js';
 import { doc } from '../core/document.js';
 import { exportVisibleCompositeDataUrl } from '../core/export.js';
 import { selection } from '../core/selection.js';
+import { busy } from '../state/busy.js';
 import { appStore, createStore } from '../state/store.js';
 import { requestSizeMismatchChoice } from '../ui/dialogs/sizeMismatchDialog.js';
 import { showToast } from '../ui/toast.js';
@@ -102,7 +103,18 @@ export const jobService = {
 
     const jobId = `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const modelId = modelSettings.getState().currentModelId || null;
-    setJobState(true, jobId, mode, mode === 'local' ? 'AI 局部生成中…' : 'AI 全图生成中…');
+    const summary = modelSettings.getDisplaySummary();
+    const baseLabel = mode === 'local' ? 'AI 局部生成中' : 'AI 全图生成中';
+    setJobState(true, jobId, mode, `${baseLabel}…`);
+    busy.begin('ai-generate', {
+      label: `正在准备画布数据…`,
+      kind: 'ai',
+      cancellable: true,
+      onCancel: () => void jobService.cancel(),
+      delayMs: 0,
+    });
+    // Let the pill and breathing glow paint before synchronous canvas export blocks
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
 
     try {
       const baseDataUrl = exportVisibleCompositeDataUrl();
@@ -148,6 +160,9 @@ export const jobService = {
         count: comp.count,
       };
 
+      busy.update('ai-generate', {
+        label: summary ? `${baseLabel}（${summary}）…` : `${baseLabel}…`,
+      });
       const res = await pyapi.aiGenerate(payload);
       if (res?.error === 'size_mismatch') {
         const choice = await requestSizeMismatchChoice({
@@ -160,6 +175,7 @@ export const jobService = {
           setJobState(false, null, null, '就绪');
           return;
         }
+        busy.update('ai-generate', { label: '正在整理候选尺寸…', cancellable: false });
         /** @type {import('./variants.js').CandidateItem[]} */
         const resolved = [];
         for (const cand of res.candidates || []) {
@@ -232,12 +248,15 @@ export const jobService = {
       });
 
       setJobState(false, null, null, '就绪');
+      busy.end('ai-generate');
       await refreshCandidatePreview();
       showToast(`生成完成（${cands.length} 张候选），可在「候选与融回」中对比并应用`, 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setJobState(false, null, null, '就绪');
       showToast(`生成失败：${msg}`, 'error');
+    } finally {
+      busy.end('ai-generate');
     }
   },
 
@@ -245,8 +264,10 @@ export const jobService = {
     const { running, jobId } = jobStore.getState();
     if (!running || !jobId) return;
     try {
+      busy.update('ai-generate', { label: '正在取消生成…', cancellable: false });
       await pyapi.aiCancel(jobId);
       setJobState(false, null, null, '已请求取消…');
+      busy.end('ai-generate');
       showToast('已发送取消请求', 'info');
     } catch (err) {
       showToast(`取消失败：${err instanceof Error ? err.message : String(err)}`, 'error');

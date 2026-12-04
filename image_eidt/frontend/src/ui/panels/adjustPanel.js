@@ -5,7 +5,9 @@ import { cropFromLayerWithSelection, generatePatchFromActiveLayer } from '../../
 import { doc, documentStore } from '../../core/document.js';
 import { history } from '../../core/history.js';
 import { selection, selectionStore } from '../../core/selection.js';
+import { busy, busyStore } from '../../state/busy.js';
 import { toolManager } from '../../tools/toolManager.js';
+import { openSelectionFillBar } from '../contextBar.js';
 import { openColorBalanceDialog } from '../dialogs/colorBalanceDialog.js';
 import { openColorMatchDialog } from '../dialogs/colorMatchDialog.js';
 import { showToast } from '../toast.js';
@@ -74,10 +76,12 @@ export function initAdjustPanel() {
         { label: '透视裁剪', key: 'C', title: '拖动四角，把四边形拉正为新图层', enabled: () => hasImage, run: () => toolManager.activate('perspectiveCrop') },
       ])
     );
+    const patchBusy = busy.isBusy('patch-prepare');
     container.appendChild(
-      group('补丁', [
-        { label: '生成补丁', title: '把选中的非主图图层按选区（无选区按其轮廓）用置信度算法融回底图，生成可再调参的补丁图层', enabled: () => Boolean(notMain), run: () => void generatePatchFromActiveLayer(), primary: true },
+      group('遮盖与补丁', [
+        { label: '填色遮盖', title: '用自动采样的背景色或自定义颜色填充选区以遮盖前景 (Shift+F5)', enabled: () => hasSel, run: () => openSelectionFillBar() },
         { label: '从图层取图', title: '按当前选区从选中图层截取像素为新图层（附带可编辑的图层蒙版）', enabled: () => hasImage && hasSel, run: () => void cropFromLayerWithSelection() },
+        { label: patchBusy ? '准备补丁中…' : '生成补丁', title: '把选中的非主图图层按选区（无选区按其轮廓）用置信度算法融回底图，生成可再调参的补丁图层', enabled: () => Boolean(notMain) && !patchBusy, run: () => void generatePatchFromActiveLayer() },
       ])
     );
     container.appendChild(
@@ -117,4 +121,5 @@ export function initAdjustPanel() {
   render();
   documentStore.subscribe((s) => `${s.revision}:${s.activeLayerId}:${s.mainLayerId}`, render);
   selectionStore.subscribe((s) => s.hasSelection, render);
+  busyStore.subscribe(() => busy.isBusy('patch-prepare'), render);
 }

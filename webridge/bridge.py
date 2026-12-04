@@ -24,9 +24,12 @@ def webbridge_cmd(action, args=None, session="leaderai"):
     payload = {"action": action, "session": session}
     if args:
         payload["args"] = args
-    resp = requests.post(f"{DAEMON_URL}/command", json=payload, timeout=120)
+    # 直连本机 daemon（127.0.0.1:10086），禁用环境/系统代理，避免被 Clash 等本地代理拦截超时
+    with requests.Session() as sess:
+        sess.trust_env = False
+        resp = sess.post(f"{DAEMON_URL}/command", json=payload, timeout=120)
     data = resp.json()
-    print(f"[{action}] {json.dumps(data, ensure_ascii=False)[:600]}")
+    print(f"[{action}] {json.dumps(data, ensure_ascii=False)[:600]}", flush=True)
     return data
 
 
@@ -336,13 +339,14 @@ def download_via_fetch(src, session):
 
 def save_image(b64, mime, dest_dir=OUT_DIR):
     os.makedirs(dest_dir, exist_ok=True)
+    clean_mime = (mime or "").split(";")[0].strip().lower()
     ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}.get(
-        mime.split(";")[0], ".png"
+        clean_mime, ".png"
     )
-    path = os.path.join(dest_dir, f"generated_{int(time.time())}{ext}")
+    path = os.path.join(dest_dir, f"generated_{int(time.time() * 1000)}_fetch{ext}")
     with open(path, "wb") as f:
         f.write(base64.b64decode(b64))
-    print(f"[download] saved {path}")
+    print(f"[download] saved {path}", flush=True)
     return path
 
 
@@ -661,54 +665,73 @@ def download_via_network(src, session):
     # 响应体经 stream -> IO.read 分块取回，天然绕过 CORS/认证限制
     fid = _frame_id(session)
     if not fid:
-        print("[download] cannot resolve frame id")
+        print("[download] cannot resolve frame id", flush=True)
         return None
-    print(f"[download] https source, loading via CDP network ({src[:50]}…)")
-    r = webbridge_cmd(
-        "cdp",
-        {
-            "method": "Network.loadNetworkResource",
-            "params": {
-                "url": src,
-                "options": {"disableCache": True, "includeCredentials": True},
-                "frameId": fid,
+    url = src
+    for hop in range(6):
+        print(f"[download] https source, loading via CDP network (hop {hop}, {url[:50]}…)", flush=True)
+        r = webbridge_cmd(
+            "cdp",
+            {
+                "method": "Network.loadNetworkResource",
+                "params": {
+                    "url": url,
+                    "options": {"disableCache": True, "includeCredentials": True},
+                    "frameId": fid,
+                },
             },
-        },
-        session=session,
-    )
-    res = (r.get("data") or {}).get("resource") or {}
-    if not res.get("success") or res.get("httpStatusCode") != 200:
-        print(f"[download] loadNetworkResource failed: {res.get('httpStatusCode')}")
-        return None
-    handle = res.get("stream")
-    mime = (res.get("headers") or {}).get("content-type") or "image/jpeg"
-    parts = []
-    reads = 0
-    while handle and reads < 300:
-        reads += 1
-        rr = webbridge_cmd(
-            "cdp", {"method": "IO.read", "params": {"handle": handle}}, session=session
+            session=session,
         )
-        data = rr.get("data") or {}
-        chunk = data.get("data") or ""
-        if chunk:
-            parts.append(
-                base64.b64decode(chunk) if data.get("base64Encoded") else chunk.encode()
+        res = (r.get("data") or {}).get("resource") or {}
+        if not res.get("success") or res.get("httpStatusCode") != 200:
+            print(f"[download] loadNetworkResource failed: {res.get('httpStatusCode')}", flush=True)
+            return None
+        handle = res.get("stream")
+        mime = (res.get("headers") or {}).get("content-type") or "image/jpeg"
+        parts = []
+        reads = 0
+        while handle and reads < 300:
+            reads += 1
+            rr = webbridge_cmd(
+                "cdp", {"method": "IO.read", "params": {"handle": handle}}, session=session
             )
-        if data.get("eof"):
-            break
-    if reads >= 300:
-        print("[download] IO.read 已达 300 次上限未收到 eof，按 eof 处理")
-    raw = b"".join(parts)
-    if not raw:
-        print("[download] empty body")
-        return None
-    path = os.path.join(OUT_DIR, f"generated_{int(time.time())}.jpg")
-    os.makedirs(OUT_DIR, exist_ok=True)
-    with open(path, "wb") as f:
-        f.write(raw)
-    print(f"[download] saved {path} ({len(raw)} bytes, {mime})")
-    return path
+            data = rr.get("data") or {}
+            chunk = data.get("data") or ""
+            if chunk:
+                parts.append(
+                    base64.b64decode(chunk) if data.get("base64Encoded") else chunk.encode()
+                )
+            if data.get("eof"):
+                break
+        if reads >= 300:
+            print("[download] IO.read 已达 300 次上限未收到 eof，按 eof 处理", flush=True)
+        raw = b"".join(parts)
+        if not raw:
+            print("[download] empty body", flush=True)
+            return None
+        clean_mime = mime.split(";")[0].strip().lower()
+        # Google fife (=d-I?alr=yes) 会返回 text/plain 包裹的下一跳直链，跟随跳转
+        if "text/plain" in clean_mime and len(raw) < 4096:
+            nxt = raw.decode("utf-8", errors="ignore").strip()
+            if nxt.startswith("http://") or nxt.startswith("https://"):
+                url = nxt
+                continue
+            print(f"[download] non-image text body ({len(raw)} bytes), skip", flush=True)
+            return None
+        if not clean_mime.startswith("image/"):
+            print(f"[download] non-image mime={clean_mime}, skip", flush=True)
+            return None
+        ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}.get(
+            clean_mime, ".jpg"
+        )
+        path = os.path.join(OUT_DIR, f"generated_{int(time.time() * 1000)}_net{ext}")
+        os.makedirs(OUT_DIR, exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(raw)
+        print(f"[download] saved {path} ({len(raw)} bytes, {mime})", flush=True)
+        return path
+    print("[download] too many redirects in CDP network", flush=True)
+    return None
 
 
 FULL_MIN_SIDE = 900  # Gemini 原图短边 >=1024，会话预览小图远小于此
@@ -771,13 +794,9 @@ def _probe_dims(url, session):
 
 
 def _install_download_capture(session):
-    # 在页面里挂钩子，记录生成图的下载动作取回候选 URL。**不再 preventDefault**
-    # 拦截：让浏览器原生落盘真图（可能比任何 CDN 通道更接近用户下载目录里的那份），
-    # 我们额外把它收编为准。所有来源的候选全部去重记录，谁是真的全尺寸交给像素
-    # 探测判断——URL 形状不可靠：预览图可能不带缩放参数、原图可能走 XHR 或 blob:，
-    # 先到先得必错。
-    # a[download] 的 href 无条件捕获（含 blob:，那是 Gemini 自己准备好的成品）；
-    # fetch/open/XHR 只记图片 CDN 的 URL（blob 太杂会淹没候选列表）
+    # 在页面里挂钩子，拦截生成图的下载动作取回全尺寸 URL，并阻止浏览器原生落盘
+    # （避免 Chrome 开启「下载前询问保存位置」时弹出“另存为”系统对话框打断用户）。
+    # 需同时覆盖 lh3.google.com/rd-gg、googleusercontent、=s0-d、=d-I 及离屏 a.click/dispatchEvent/iframe。
     code = """(() => {
       window.__wb_dls = [];
       const cap = (url, kind) => {
@@ -785,37 +804,88 @@ def _install_download_capture(session):
         const u = String(url);
         if (!window.__wb_dls.some(c => c.u === u)) window.__wb_dls.push({ u, k: kind });
       };
-      const isImgUrl = (u) => /gg-dl|googleusercontent|(png|jpe?g|webp)(\\?|$)/i.test(u || '');
-      document.addEventListener('click', (e) => {
-        const a = e.target && e.target.closest ? e.target.closest('a[download]') : null;
-        if (a && a.href) {
-          cap(a.href, 'anchor');
+      const isImgUrl = (u) => /gg-dl|rd-gg|googleusercontent|lh3\\.google\\.com|=s\\d*-d|=d-I|(png|jpe?g|webp)(\\?|$)/i.test(String(u || ''));
+      const isDlUrl = (u) => isImgUrl(u) || /^blob:/i.test(String(u || ''));
+      if (window.__wb_dl_hook_ver !== 3) {
+        window.__wb_dl_hook_ver = 3;
+        document.addEventListener('click', (e) => {
+          const a = e.target && e.target.closest ? e.target.closest('a') : null;
+          if (a && a.href && ((a.hasAttribute && a.hasAttribute('download')) || isImgUrl(a.href))) {
+            cap(a.href, 'anchor');
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+        }, true);
+        const origAnchorClick = window.__wb_orig_anchor_click || HTMLAnchorElement.prototype.click;
+        window.__wb_orig_anchor_click = origAnchorClick;
+        HTMLAnchorElement.prototype.click = function (...args) {
+          if (this.href && ((this.hasAttribute && this.hasAttribute('download')) || isImgUrl(this.href))) {
+            cap(this.href, 'anchor');
+            return;
+          }
+          return origAnchorClick.apply(this, args);
+        };
+        const origDispatch = window.__wb_orig_dispatch || EventTarget.prototype.dispatchEvent;
+        window.__wb_orig_dispatch = origDispatch;
+        EventTarget.prototype.dispatchEvent = function (ev) {
+          if (this instanceof HTMLAnchorElement && ev && ev.type === 'click' && this.href && ((this.hasAttribute && this.hasAttribute('download')) || isImgUrl(this.href))) {
+            cap(this.href, 'anchor');
+            return false;
+          }
+          return origDispatch.call(this, ev);
+        };
+        const origOpen = window.__wb_orig_open || window.open;
+        window.__wb_orig_open = origOpen;
+        window.open = function (u, ...rest) {
+          if (typeof u === 'string' && isDlUrl(u)) {
+            cap(u, 'soft');
+            return null;
+          }
+          return origOpen ? origOpen.apply(this, [u, ...rest]) : null;
+        };
+        const iframeDesc = window.__wb_orig_iframe_src || Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'src');
+        if (iframeDesc && iframeDesc.set) {
+          window.__wb_orig_iframe_src = iframeDesc;
+          Object.defineProperty(HTMLIFrameElement.prototype, 'src', {
+            get: iframeDesc.get,
+            set(v) {
+              if (isImgUrl(v)) {
+                cap(v, 'soft');
+                return;
+              }
+              return iframeDesc.set.call(this, v);
+            },
+            configurable: true,
+          });
         }
-      }, true);
-      const origOpen = window.open;
-      window.open = function (u, ...rest) {
-        if (typeof u === 'string' && isImgUrl(u)) {
-          cap(u, 'soft');
-          return null;
-        }
-        return origOpen ? origOpen.apply(this, [u, ...rest]) : null;
-      };
-      const origFetch = window.fetch;
-      window.fetch = function (...args) {
-        try {
-          const u = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
-          if (isImgUrl(u)) cap(u, 'soft');
-        } catch (_) {}
-        return origFetch.apply(this, args);
-      };
-      const origXhrOpen = XMLHttpRequest.prototype.open;
-      XMLHttpRequest.prototype.open = function (m, u, ...rest) {
-        try {
-          if (typeof u === 'string' && isImgUrl(u)) cap(u, 'soft');
-        } catch (_) {}
-        return origXhrOpen.apply(this, [m, u, ...rest]);
-      };
-      return JSON.stringify({ hooked: true });
+        const origSetAttr = window.__wb_orig_setattr || Element.prototype.setAttribute;
+        window.__wb_orig_setattr = origSetAttr;
+        Element.prototype.setAttribute = function (name, val) {
+          if (this instanceof HTMLIFrameElement && String(name).toLowerCase() === 'src' && isImgUrl(val)) {
+            cap(val, 'soft');
+            return;
+          }
+          return origSetAttr.call(this, name, val);
+        };
+        const origFetch = window.__wb_orig_fetch || window.fetch;
+        window.__wb_orig_fetch = origFetch;
+        window.fetch = function (...args) {
+          try {
+            const u = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
+            if (isImgUrl(u)) cap(u, 'soft');
+          } catch (_) {}
+          return origFetch.apply(this, args);
+        };
+        const origXhrOpen = window.__wb_orig_xhr || XMLHttpRequest.prototype.open;
+        window.__wb_orig_xhr = origXhrOpen;
+        XMLHttpRequest.prototype.open = function (m, u, ...rest) {
+          try {
+            if (typeof u === 'string' && isImgUrl(u)) cap(u, 'soft');
+          } catch (_) {}
+          return origXhrOpen.apply(this, [m, u, ...rest]);
+        };
+      }
+      return JSON.stringify({ hooked: true, ver: 3 });
     })()"""
     return evaluate(code, session)
 
@@ -850,17 +920,16 @@ def _file_bigness(path):
 NATIVE_DIR = os.path.join(OUT_DIR, "native")
 
 
-def _configure_native_download(session):
-    # 让浏览器原生下载落到受控目录（否则真图会掉进用户默认下载目录）。
-    # Page 域对页面目标生效，部分 Chrome 版本要求 Browser 域，两个都试。
-    os.makedirs(NATIVE_DIR, exist_ok=True)
+def _suppress_native_download(session):
+    # 禁止浏览器原生落盘弹窗（防止 Chrome 开启「下载前询问保存位置」时弹出系统“另存为”对话框）；
+    # 图片改由页面 fetch / CDP Network 双通道静默取回，无需用户手动点对话框。
     for method in ("Page.setDownloadBehavior", "Browser.setDownloadBehavior"):
         try:
             r = webbridge_cmd(
                 "cdp",
                 {
                     "method": method,
-                    "params": {"behavior": "allow", "downloadPath": NATIVE_DIR},
+                    "params": {"behavior": "deny"},
                 },
                 session=session,
             )
@@ -868,9 +937,8 @@ def _configure_native_download(session):
             continue
         data = r.get("data") or {}
         if "result" in data or r.get("ok"):
-            print(f"[download] 原生下载目录已接管：{method} -> {NATIVE_DIR}")
+            print(f"[download] 已静默拦截浏览器原生下载弹窗：{method}")
             return True
-    print("[download] 无法接管原生下载目录，真图可能落在默认下载目录（会尝试扫描）")
     return False
 
 
@@ -965,8 +1033,7 @@ def gemini_download_full(src, session):
 
     try:
         _install_download_capture(session)
-        _configure_native_download(session)
-        before = _native_snapshot()
+        _suppress_native_download(session)
         r = _click_image_download(session, src)
         print(
             f"[download] image download button: {json.dumps(r.get('data') or {}, ensure_ascii=False)[:200]}"
@@ -978,7 +1045,7 @@ def gemini_download_full(src, session):
         start = time.time()
         next_click = start + 15
         last_new = time.time()
-        while time.time() - start < 100:
+        while time.time() - start < 90:
             try:
                 val = evaluate("JSON.stringify(window.__wb_dls || [])", session)[
                     "data"
@@ -1016,28 +1083,21 @@ def gemini_download_full(src, session):
                     best_side = side
                     best_url = u
                     print(f"[download] retry probe ok {(u or '')[:80]} -> {d}")
-            # 原生下载到位即收编（真图基准，最先返回）
-            native = _pick_native_new(before)
-            if native:
-                print("[download] 原生下载真图到位，直接收编")
-                return _adopt_native(native)
-            # 候选收敛且已给足原生下载时间，进入两通道兜底
-            if best_url and time.time() - last_new > 8 and time.time() - start > 20:
-                print("[download] 原生未到 & 候选安静 -> 走通道兜底")
+            # 已捕获到全尺寸候选且候选列表稳定，直接进入双通道静默拉取
+            if best_url and (
+                (best_side >= FULL_MIN_SIDE and time.time() - last_new > 3)
+                or (time.time() - last_new > 6 and time.time() - start > 10)
+            ):
+                print("[download] 候选已稳定 -> 双通道静默拉取")
                 break
             # 图片卡片刚生成时下载按钮可能尚未挂好导致点击落空，定期补点
-            if time.time() > next_click:
+            if not best_url and time.time() > next_click:
                 next_click += 15
                 print("[download] still waiting, re-click download button")
                 _click_image_download(session, src)
             time.sleep(0.5)
-        # 轮询结束，原生若刚到位仍优先
-        native = _pick_native_new(before)
-        if native:
-            print("[download] 轮询结束前原生下载到位，直接收编")
-            return _adopt_native(native)
         if not best_url:
-            print("[download] 未捕获任何候选 URL 且未收到原生下载，放弃")
+            print("[download] 未捕获任何候选 URL，放弃")
             return None
         print(f"[download] 兜底：best candidate {best_side}px {(best_url or '')[:100]}")
         if best_side < FULL_MIN_SIDE:
@@ -1060,15 +1120,20 @@ def gemini_download_full(src, session):
             return outs[0]
         a, b = outs
         keep, drop = (a, b) if _file_bigness(a) >= _file_bigness(b) else (b, a)
-        drop_info = _file_bigness(drop)
-        keep_info = _file_bigness(keep)
-        try:
-            os.remove(drop)
-            print(
-                f"[download] 两通道取大：保留 {keep} {keep_info}，删除较小 {drop} {drop_info}"
-            )
-        except OSError:
-            print(f"[download] 两通道取大：保留 {keep}（删除 {drop} 失败，忽略）")
+        if drop != keep:
+            drop_info = _file_bigness(drop)
+            keep_info = _file_bigness(keep)
+            try:
+                os.remove(drop)
+                print(
+                    f"[download] 两通道取大：保留 {keep} {keep_info}，删除较小 {drop} {drop_info}",
+                    flush=True,
+                )
+            except OSError:
+                print(
+                    f"[download] 两通道取大：保留 {keep}（删除 {drop} 失败，忽略）",
+                    flush=True,
+                )
         return keep
     except Exception as exc:
         print(f"[download] 全尺寸下载失败：{exc}")
