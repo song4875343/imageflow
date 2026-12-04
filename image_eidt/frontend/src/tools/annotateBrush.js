@@ -85,26 +85,39 @@ export function drawAnnotationItem(ctx, item) {
     if (pts.length >= 2) {
       const a = pts[0];
       const b = pts[1];
-      const lw = Math.max(2, item.lineWidth || 3);
-      const headLen = Math.max(12, lw * 4.5);
-      const angle = Math.atan2(b.y - a.y, b.x - a.x);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 0.5) {
+        const lw = Math.max(2, item.lineWidth || 3);
+        const headLen = Math.max(12, lw * 4.5);
+        const angle = Math.atan2(dy, dx);
+        const headDepth = headLen * Math.cos(Math.PI / 6);
+        const shaftPullback = headDepth * 0.88;
 
-      ctx.beginPath();
-      ctx.moveTo(b.x, b.y);
-      ctx.lineTo(
-        b.x - headLen * Math.cos(angle - Math.PI / 6),
-        b.y - headLen * Math.sin(angle - Math.PI / 6)
-      );
-      ctx.lineTo(
-        b.x - headLen * Math.cos(angle + Math.PI / 6),
-        b.y - headLen * Math.sin(angle + Math.PI / 6)
-      );
-      ctx.closePath();
-      ctx.fill();
+        // Stop shaft inside the arrowhead base so the round lineCap never pokes past the sharp tip
+        if (dist > shaftPullback) {
+          const sx = b.x - Math.cos(angle) * shaftPullback;
+          const sy = b.y - Math.sin(angle) * shaftPullback;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(sx, sy);
+          ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(
+          b.x - headLen * Math.cos(angle - Math.PI / 6),
+          b.y - headLen * Math.sin(angle - Math.PI / 6)
+        );
+        ctx.lineTo(
+          b.x - headLen * Math.cos(angle + Math.PI / 6),
+          b.y - headLen * Math.sin(angle + Math.PI / 6)
+        );
+        ctx.closePath();
+        ctx.fill();
+      }
     }
   } else if (item.type === 'text') {
     const fontSize = Math.max(12, item.fontSize || 28);
