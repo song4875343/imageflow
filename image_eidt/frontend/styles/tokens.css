@@ -1,0 +1,62 @@
+:root {
+  --font-sans: "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", monospace;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  --menubar-h: 34px;
+  --options-h: 36px;
+  --toolbar-w: 44px;
+  --sidebar-w: 300px;
+  --statusbar-h: 26px;
+
+  --bg-app: #1e1e1e;
+  --bg-panel: #252526;
+  --bg-surface: #2d2d30;
+  --bg-surface-hover: #38383c;
+  --bg-canvas: #2b2b2b;
+  --bg-input: #1c1c1e;
+
+  --border: #3c3c40;
+  --border-subtle: #313135;
+
+  --text-primary: #e4e4e7;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --accent-soft: rgba(59, 130, 246, 0.18);
+  --accent-text: #ffffff;
+
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+body[data-theme="light"] {
+  --bg-app: #e7ebe7;
+  --bg-panel: #f4f6f4;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #e9eee9;
+  --bg-canvas: #dfe4df;
+  --bg-input: #ffffff;
+
+  --border: #cdd4cd;
+  --border-subtle: #dde3dd;
+
+  --text-primary: #1f2421;
+  --text-secondary: #4e5952;
+  --text-muted: #7a867e;
+
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.14);
+  --accent-text: #ffffff;
+
+  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.12);
+}
