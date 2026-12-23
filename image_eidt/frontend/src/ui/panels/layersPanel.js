@@ -8,6 +8,7 @@ import {
 import { assets } from '../../core/assets.js';
 import { doc, documentStore } from '../../core/document.js';
 import { history } from '../../core/history.js';
+import { composeImageWithMask } from '../../core/raster.js';
 import { renderer } from '../../render/renderer.js';
 import { toolManager } from '../../tools/toolManager.js';
 import {
@@ -25,6 +26,60 @@ let draggingLayerId = null;
 
 /** @type {Map<string, string>} */
 const maskThumbCache = new Map();
+
+/** @type {Map<string, {key: string, url: string}>} */
+const layerThumbCache = new Map();
+
+/**
+ * Render a compact layer thumbnail using its current transform.
+ * @param {import('../../types.js').Layer} layer
+ * @param {number} [maxDim]
+ * @returns {string}
+ */
+function layerThumbnail(layer, maxDim = 72) {
+  const asset = assets.get(layer.assetId);
+  if (!asset) return '';
+  const t = layer.transform;
+  const key = [
+    layer.assetId,
+    layer.maskAssetId || '',
+    layer.opacity,
+    t.scaleX,
+    t.scaleY,
+    t.angle,
+    t.flipX ? 1 : 0,
+    t.flipY ? 1 : 0,
+  ].join(':');
+  const cached = layerThumbCache.get(layer.id);
+  if (cached?.key === key) return cached.url;
+
+  const scaledWidth = asset.width * Math.abs(t.scaleX);
+  const scaledHeight = asset.height * Math.abs(t.scaleY);
+  const radians = (t.angle * Math.PI) / 180;
+  const boundsWidth = Math.abs(scaledWidth * Math.cos(radians)) + Math.abs(scaledHeight * Math.sin(radians));
+  const boundsHeight = Math.abs(scaledWidth * Math.sin(radians)) + Math.abs(scaledHeight * Math.cos(radians));
+  const ratio = Math.min(1, maxDim / Math.max(1, boundsWidth, boundsHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.ceil(boundsWidth * ratio - 1e-9));
+  canvas.height = Math.max(1, Math.ceil(boundsHeight * ratio - 1e-9));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.globalAlpha = layer.opacity;
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(radians);
+  ctx.scale(
+    ratio * Math.abs(t.scaleX) * (t.flipX ? -1 : 1),
+    ratio * Math.abs(t.scaleY) * (t.flipY ? -1 : 1)
+  );
+  const mask = layer.maskAssetId ? assets.get(layer.maskAssetId) : null;
+  const drawable = mask ? composeImageWithMask(asset.image, mask.image) : asset.image;
+  ctx.drawImage(drawable, -asset.width / 2, -asset.height / 2);
+  const url = canvas.toDataURL('image/png');
+  layerThumbCache.set(layer.id, { key, url });
+  return url;
+}
 
 /**
  * Black/white thumbnail of a layer mask (white = visible, black = hidden).
@@ -150,7 +205,7 @@ export function initLayersPanel() {
       // Thumbnail
       const thumb = document.createElement('div');
       thumb.className = 'layer-thumb';
-      const thumbUrl = assets.getThumbnail(layer.assetId, 72);
+      const thumbUrl = layerThumbnail(layer, 72);
       if (thumbUrl) {
         const img = document.createElement('img');
         img.src = thumbUrl;

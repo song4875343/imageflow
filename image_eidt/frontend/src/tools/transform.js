@@ -110,6 +110,7 @@ export class TransformTool extends BaseTool {
     this._dragStartTransform = null;
     this._dragStartAngle = 0;
     this._dragCenter = { x: 0, y: 0 };
+    this._syncCanvas = false;
   }
 
   enabled() {
@@ -125,6 +126,7 @@ export class TransformTool extends BaseTool {
 
   activate() {
     activeInstance = this;
+    this._syncCanvas = false;
     let layer = doc.getActiveLayer();
     if (!layer || !layer.assetId) {
       showToast('请先选中一个图片图层', 'info');
@@ -400,7 +402,13 @@ export class TransformTool extends BaseTool {
     this._beforeTransform = null;
     toolManager.activate('move');
     const cmd = setLayerTransformCommand(layerId, before, after, '自由变换');
-    if (cmd) void history.execute(cmd);
+    if (cmd) {
+      void history.execute(
+        this._syncCanvas
+          ? createCanvasSyncTransformCommand(cmd, layerId, after, this._assetW, this._assetH)
+          : cmd
+      );
+    }
   }
 
   cancel() {
@@ -419,6 +427,93 @@ export class TransformTool extends BaseTool {
       transform: cloneTransform(this._draftTransform),
     };
   }
+
+  /** @param {boolean} enabled */
+  setSyncCanvas(enabled) {
+    this._syncCanvas = enabled;
+  }
+}
+
+/**
+ * Keep the transformed layer inside a canvas sized to its rotated bounds.
+ * The offset is applied to every layer so their relative positions stay fixed.
+ * @param {import('../types.js').Command} transformCommand
+ * @param {string} layerId
+ * @param {import('../types.js').LayerTransform} after
+ * @param {number} assetW
+ * @param {number} assetH
+ * @returns {import('../types.js').Command}
+ */
+function createCanvasSyncTransformCommand(transformCommand, layerId, after, assetW, assetH) {
+  const state = doc.getState();
+  const positions = state.layers.map((layer) => ({
+    id: layer.id,
+    x: layer.transform.x,
+    y: layer.transform.y,
+  }));
+  const rad = (after.angle * Math.PI) / 180;
+  const width = assetW * after.scaleX;
+  const height = assetH * after.scaleY;
+  const corners = [
+    [0, 0],
+    [width, 0],
+    [width, height],
+    [0, height],
+  ].map(([x, y]) => ({
+    x: snapNearInteger(after.x + x * Math.cos(rad) - y * Math.sin(rad)),
+    y: snapNearInteger(after.y + x * Math.sin(rad) + y * Math.cos(rad)),
+  }));
+  const minX = Math.min(...corners.map((point) => point.x));
+  const minY = Math.min(...corners.map((point) => point.y));
+  const maxX = Math.max(...corners.map((point) => point.x));
+  const maxY = Math.max(...corners.map((point) => point.y));
+  const offsetX = -Math.floor(minX);
+  const offsetY = -Math.floor(minY);
+  const beforeSize = { width: state.width, height: state.height };
+  const afterSize = {
+    width: Math.max(1, Math.ceil(maxX) + offsetX),
+    height: Math.max(1, Math.ceil(maxY) + offsetY),
+  };
+
+  return {
+    label: '自由变换并同步画布',
+    do() {
+      transformCommand.do();
+      for (const position of positions) {
+        const layer = doc.getLayer(position.id);
+        if (!layer) continue;
+        const isTarget = position.id === layerId;
+        doc.updateLayer(position.id, {
+          transform: {
+            ...layer.transform,
+            x: (isTarget ? after.x : position.x) + offsetX,
+            y: (isTarget ? after.y : position.y) + offsetY,
+          },
+        });
+      }
+      doc.setMainLayer(state.mainLayerId, afterSize);
+      viewport.fitToScreen();
+    },
+    undo() {
+      transformCommand.undo();
+      for (const position of positions) {
+        const layer = doc.getLayer(position.id);
+        if (layer) {
+          doc.updateLayer(position.id, {
+            transform: { ...layer.transform, x: position.x, y: position.y },
+          });
+        }
+      }
+      doc.setMainLayer(state.mainLayerId, beforeSize);
+      viewport.fitToScreen();
+    },
+  };
+}
+
+/** @param {number} value */
+function snapNearInteger(value) {
+  const nearest = Math.round(value);
+  return Math.abs(value - nearest) < 1e-9 ? nearest : value;
 }
 
 export const transformActions = {
@@ -430,6 +525,11 @@ export const transformActions = {
 
   getInfo() {
     return activeInstance?.getDraftInfo() ?? null;
+  },
+
+  /** @param {boolean} enabled */
+  setSyncCanvas(enabled) {
+    activeInstance?.setSyncCanvas(enabled);
   },
 
   /** @param {Partial<{x: number, y: number, w: number, h: number, angle: number}>} patch */

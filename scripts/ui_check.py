@@ -87,6 +87,44 @@ PERF_JS = r"""
 })();
 """
 
+TRANSFORM_SYNC_JS = r"""
+(async () => {
+  const D = await import('./src/core/document.js');
+  const A = await import('./src/core/assets.js');
+  const L = await import('./src/core/layer.js');
+  const H = await import('./src/core/history.js');
+  const TM = await import('./src/tools/toolManager.js');
+  const T = await import('./src/tools/transform.js');
+  const canvas = document.createElement('canvas');
+  canvas.width = 300;
+  canvas.height = 200;
+  const layer = L.createLayer({ kind: 'raster', name: '同步旋转测试', assetId: A.assets.fromCanvas(canvas).id });
+  const readThumbnailSize = async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const image = document.querySelector(`[data-layer-id="${layer.id}"] .layer-thumb img`);
+    if (!image) throw new Error('未找到图层缩略图');
+    await image.decode();
+    return { width: image.naturalWidth, height: image.naturalHeight };
+  };
+  H.history.clear();
+  D.doc.resetDocument({ width: 300, height: 200, mainLayer: layer });
+  const thumbBefore = await readThumbnailSize();
+  TM.toolManager.activate('transform');
+  T.transformActions.setSyncCanvas(true);
+  T.transformActions.rotateBy(90);
+  T.transformActions.commit();
+  const rotated = { width: D.doc.getState().width, height: D.doc.getState().height };
+  const thumbRotated = await readThumbnailSize();
+  await H.history.undo();
+  const undone = { width: D.doc.getState().width, height: D.doc.getState().height };
+  const thumbUndone = await readThumbnailSize();
+  await H.history.redo();
+  const redone = { width: D.doc.getState().width, height: D.doc.getState().height };
+  const thumbRedone = await readThumbnailSize();
+  window.__transformSync = { rotated, undone, redone, thumbBefore, thumbRotated, thumbUndone, thumbRedone };
+})();
+"""
+
 
 def wait(win, expr, timeout=15.0):
     end = time.time() + timeout
@@ -150,7 +188,11 @@ def run(win, out_dir, report):
 
         win.evaluate_js(PERF_JS)
         perf = json.loads(wait(win, "window.__perf ? JSON.stringify(window.__perf) : null", 60))
-        report.update({"wraps": wraps, "perf": perf})
+        win.evaluate_js(TRANSFORM_SYNC_JS)
+        transform_sync = json.loads(
+            wait(win, "window.__transformSync ? JSON.stringify(window.__transformSync) : null", 15)
+        )
+        report.update({"wraps": wraps, "perf": perf, "transformSync": transform_sync})
     except Exception as exc:
         report["error"] = repr(exc)
     finally:
@@ -186,6 +228,17 @@ def main():
         print(line)
         if move_ms > BUDGET_MOVE_MS or commit_ms > BUDGET_COMMIT_MS:
             failures.append(line)
+    expected_transform_sync = {
+        "rotated": {"width": 200, "height": 300},
+        "undone": {"width": 300, "height": 200},
+        "redone": {"width": 200, "height": 300},
+      "thumbBefore": {"width": 72, "height": 48},
+      "thumbRotated": {"width": 48, "height": 72},
+      "thumbUndone": {"width": 72, "height": 48},
+      "thumbRedone": {"width": 48, "height": 72},
+    }
+    if report.get("transformSync") != expected_transform_sync:
+        failures.append(f"画布同步旋转结果不符：{report.get('transformSync')}")
     (out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"截图与报告：{out_dir}")
     for f in failures:

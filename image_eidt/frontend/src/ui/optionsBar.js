@@ -326,6 +326,15 @@ function renderTransformOptions(container) {
   const wField = makeNumberInput('W', wPx, (v) => transformActions.updateNumeric({ w: v }), { min: 4 });
   const hField = makeNumberInput('H', hPx, (v) => transformActions.updateNumeric({ h: v }), { min: 4 });
   const aField = makeNumberInput('角度', t.angle, (v) => transformActions.updateNumeric({ angle: v }));
+  const syncCanvasLabel = document.createElement('label');
+  syncCanvasLabel.className = 'opt-check';
+  syncCanvasLabel.title = '确认变换时将画布调整为图层旋转后的边界';
+  const syncCanvasInput = document.createElement('input');
+  syncCanvasInput.type = 'checkbox';
+  syncCanvasInput.addEventListener('change', () => {
+    transformActions.setSyncCanvas(syncCanvasInput.checked);
+  });
+  syncCanvasLabel.append(syncCanvasInput, document.createTextNode('画布同步调整'));
 
   const mkBtn = (/** @type {string} */ text, /** @type {string} */ title, /** @type {() => void} */ fn, /** @type {boolean} */ primary = false) => {
     const b = document.createElement('button');
@@ -343,6 +352,7 @@ function renderTransformOptions(container) {
     wField.wrap,
     hField.wrap,
     aField.wrap,
+    syncCanvasLabel,
     mkBtn('⇄', '水平镜像', () => transformActions.flip('x')),
     mkBtn('⇅', '垂直镜像', () => transformActions.flip('y')),
     mkBtn('↺90°', '逆时针旋转 90°', () => transformActions.rotateBy(-90)),
