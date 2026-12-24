@@ -66,6 +66,8 @@ export const GLOBAL_SHORTCUTS = [
   { label: '调小 / 调大画笔笔宽', key: '[ / ]' },
   { label: '套索 ↔ 多边形套索', key: 'Shift+L' },
   { label: '蒙版画笔切换黑/白', key: 'X' },
+  { label: '蒙版切换常显红色覆盖', key: '\\' },
+  { label: '移动/自由变换微调', key: '方向键 / Shift+方向键' },
   { label: '隐藏 / 显示右侧面板', key: 'Tab' },
   { label: '命令面板', key: 'Ctrl+K' },
   { label: '快捷键速查', key: '?' },

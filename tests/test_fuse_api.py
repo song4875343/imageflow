@@ -264,6 +264,106 @@ class FuseApiTests(unittest.TestCase):
         self.assertTrue(np.array_equal(local_arr[40:56, 40:56, :3], gen_arr[40:56, 40:56]))
         self.assertTrue(np.all(local_arr[mask_arr == 0, 3] == 0))
 
+    def test_opaque_rgba_selection_mask_from_image_store_is_not_treated_as_full_canvas(self):
+        base, generated, mask = sample_images()
+        mask_arr = np.asarray(mask)
+        # Frontend selection.exportMaskDataUrl() produces an opaque black/white PNG,
+        # which ImageStore stores as RGBA with alpha=255 everywhere.
+        opaque_bw = Image.merge(
+            "RGBA",
+            (mask, mask, mask, Image.new("L", mask.size, 255)),
+        )
+        decoded = np.asarray(image_edit.decode_selection_mask(opaque_bw))
+        self.assertTrue(np.array_equal(mask_arr, decoded))
+
+        res = image_edit.fuse_candidate(
+            base_image=base,
+            raw_image=generated,
+            mode="full",
+            selection_mask=opaque_bw,
+            params={"method": "raw", "feather": 0, "toneStrength": 1.0, "align": False},
+        )
+        out_arr = np.asarray(res["overlayImage"])
+        self.assertTrue(np.all(out_arr[mask_arr == 0, 3] == 0))
+        self.assertTrue(np.array_equal(out_arr[mask_arr > 0, :3], np.asarray(generated)[mask_arr > 0]))
+
+    def test_webridge_local_edit_preserves_unpolluted_raw_pixels_for_fusion(self):
+        from core.providers import webridge as webridge_provider
+
+        base, generated, mask = sample_images()
+        context, overlay_box, local_target, context_mask = image_edit.prepare_local_context(
+            base, (24, 24, 72, 72), selection_mask=mask
+        )
+        downloaded = Image.fromarray(
+            np.clip(np.asarray(context).astype(np.int16) + (36, -14, -22), 0, 255).astype(np.uint8)
+        )
+        with (
+            patch.object(webridge_provider, "load_webridge_site", return_value="gemini"),
+            patch.object(
+                webridge_provider,
+                "_webridge_generate",
+                return_value=[downloaded.convert("RGBA")],
+            ),
+        ):
+            raw_list = webridge_provider._webridge_edit_patch(
+                context,
+                local_target,
+                "test prompt",
+                None,
+                context_mask,
+                None,
+                None,
+                1,
+            )
+
+        self.assertEqual(1, len(raw_list))
+        self.assertTrue(np.array_equal(np.asarray(downloaded), np.asarray(raw_list[0])))
+
+        ox1, oy1, ox2, oy2 = overlay_box
+        raw_res = image_edit.fuse_candidate(
+            base_image=base,
+            raw_image=raw_list[0],
+            mode="local",
+            box={"x": 24, "y": 24, "w": 48, "h": 48},
+            context_box={"x": ox1, "y": oy1, "w": ox2 - ox1, "h": oy2 - oy1},
+            selection_mask=mask,
+            params={"method": "raw", "feather": 0, "toneStrength": 1.0, "align": False},
+        )
+        raw_arr = np.asarray(raw_res["overlayImage"])
+        cmask_arr = np.asarray(context_mask)
+        self.assertTrue(
+            np.array_equal(raw_arr[cmask_arr > 0, :3], np.asarray(downloaded)[cmask_arr > 0])
+        )
+        # Other fusion methods should now differ clearly from raw (and from each other)
+        orig_res = image_edit.fuse_candidate(
+            base_image=base,
+            raw_image=raw_list[0],
+            mode="local",
+            box={"x": 24, "y": 24, "w": 48, "h": 48},
+            context_box={"x": ox1, "y": oy1, "w": ox2 - ox1, "h": oy2 - oy1},
+            selection_mask=mask,
+            params={"method": "original", "feather": 6, "toneStrength": 1.0, "align": False},
+        )
+        color_res = image_edit.fuse_candidate(
+            base_image=base,
+            raw_image=raw_list[0],
+            mode="local",
+            box={"x": 24, "y": 24, "w": 48, "h": 48},
+            context_box={"x": ox1, "y": oy1, "w": ox2 - ox1, "h": oy2 - oy1},
+            selection_mask=mask,
+            params={"method": "color_light", "feather": 6, "toneStrength": 1.0, "align": False},
+        )
+        orig_arr = np.asarray(orig_res["overlayImage"])
+        color_arr = np.asarray(color_res["overlayImage"])
+        self.assertGreater(
+            float(np.abs(orig_arr[cmask_arr > 0, :3].astype(int) - raw_arr[cmask_arr > 0, :3].astype(int)).mean()),
+            5.0,
+        )
+        self.assertGreater(
+            float(np.abs(orig_arr[cmask_arr > 0, :3].astype(int) - color_arr[cmask_arr > 0, :3].astype(int)).mean()),
+            3.0,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

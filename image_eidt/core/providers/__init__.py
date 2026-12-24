@@ -3,10 +3,6 @@
 from PIL import Image
 
 try:
-    from ..fusion import _clamp_box, feather_patch
-except ImportError:
-    from core.fusion import _clamp_box, feather_patch
-try:
     from ..model_config import get_model_config, load_generation_mode
 except ImportError:
     from core.model_config import get_model_config, load_generation_mode
@@ -63,8 +59,6 @@ def edit_patch(
     config = get_model_config(model)
     if "modelscope.cn" in config["baseurl"].lower():
         if editable_box is not None:
-            x1, y1, x2, y2 = _clamp_box(editable_box, image.width, image.height)
-            target = image.crop((x1, y1, x2, y2))
             generated_list = _modelscope_image_edit(
                 image,
                 prompt,
@@ -74,7 +68,9 @@ def edit_patch(
                 count=count,
             )
             return [
-                feather_patch(image, generated, (x1, y1, x2, y2))
+                generated.resize(image.size, Image.Resampling.LANCZOS)
+                if generated.size != image.size
+                else generated
                 for generated in generated_list
             ]
         generated_list = _modelscope_image_edit(

@@ -46,7 +46,11 @@ def decode_selection_mask(selection_mask, size=None):
         selection_mask = Image.fromarray(array)
 
     if "A" in selection_mask.getbands():
-        mask = selection_mask.getchannel("A")
+        alpha = selection_mask.getchannel("A")
+        min_alpha, _ = alpha.getextrema()
+        # Opaque RGBA masks (e.g. black/white PNGs converted to RGBA by ImageStore)
+        # carry the selection in RGB luminance rather than an all-255 alpha channel.
+        mask = alpha if min_alpha < 255 else selection_mask.convert("L")
     else:
         mask = selection_mask.convert("L")
     if size is not None and mask.size != tuple(size):

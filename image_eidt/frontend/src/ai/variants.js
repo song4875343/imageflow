@@ -1,6 +1,6 @@
 // @ts-check
 
-import { setCustomOverlayDrawer } from '../render/overlays/brushCursor.js';
+import { setPreviewOverlayDrawer } from '../render/overlays/brushCursor.js';
 import { renderer } from '../render/renderer.js';
 import { createStore } from '../state/store.js';
 
@@ -74,6 +74,9 @@ export const variantsStore = createStore(initialVariantsState);
 /** @type {string|null} */
 let hiddenSourceLayerId = null;
 
+/** @type {FusedPreview|null} */
+let transientPreview = null;
+
 /**
  * Keep the patch source layer temporarily hidden while previewing a patch over the base canvas.
  * @param {string|null} nextSourceId
@@ -95,13 +98,13 @@ function syncHiddenSourceLayer(nextSourceId) {
 function syncPreviewOverlay() {
   const s = variantsStore.getState();
   syncHiddenSourceLayer(s.mode === 'patch' && s.candidates.length > 0 ? s.sourceLayerId : null);
-  if (!s.preview || s.comparingOriginal) {
-    setCustomOverlayDrawer(null);
+  const preview = transientPreview || s.preview;
+  if (!preview || s.comparingOriginal) {
+    setPreviewOverlayDrawer(null);
     renderer.requestRender();
     return;
   }
-  const preview = s.preview;
-  setCustomOverlayDrawer((ctx) => {
+  setPreviewOverlayDrawer((ctx) => {
     ctx.drawImage(
       preview.image,
       preview.overlay.x,
@@ -141,6 +144,7 @@ export const variants = {
    * }} batch
    */
   setBatch(batch) {
+    transientPreview = null;
     const firstId = batch.candidates[0]?.id ?? null;
     variantsStore.setState({
       mode: batch.mode,
@@ -168,6 +172,7 @@ export const variants = {
 
   /** @param {string} id */
   selectCandidate(id) {
+    transientPreview = null;
     variantsStore.setState({ selectedId: id, preview: null });
     syncPreviewOverlay();
   },
@@ -182,7 +187,17 @@ export const variants = {
 
   /** @param {FusedPreview|null} preview */
   setPreview(preview) {
+    transientPreview = null;
     variantsStore.setState({ preview, fusing: false });
+    syncPreviewOverlay();
+  },
+
+  /**
+   * Show a temporary hover preview on the canvas without mutating committed params or rebuilding panel DOM.
+   * @param {FusedPreview|null} preview
+   */
+  setTransientPreview(preview) {
+    transientPreview = preview;
     syncPreviewOverlay();
   },
 
@@ -198,6 +213,7 @@ export const variants = {
   },
 
   clear() {
+    transientPreview = null;
     variantsStore.setState({
       candidates: [],
       selectedId: null,

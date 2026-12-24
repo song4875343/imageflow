@@ -3,6 +3,10 @@
 import {
   applyCandidateAsFusedLayer,
   applyFullCandidate,
+  cancelCandidateMethodPreview,
+  cancelFusedLayerMethodPreview,
+  previewCandidateMethod,
+  previewFusedLayerMethod,
   refreshCandidatePreview,
   retuneFusedLayer,
   scheduleCandidateFuseRefresh,
@@ -12,27 +16,274 @@ import { generatePatchFromActiveLayer } from '../../commands/patchCommands.js';
 import { doc, documentStore } from '../../core/document.js';
 import { busy, busyStore } from '../../state/busy.js';
 
+/** @type {((revert: boolean) => void)|null} */
+let activeCloseMenuFn = null;
+
+/**
+ * Close any currently open fusion-method dropdown menu.
+ * @param {boolean} revert
+ */
+function closeActiveMethodMenu(revert) {
+  const fn = activeCloseMenuFn;
+  if (fn) fn(revert);
+}
+
+/**
+ * Build a custom dropdown for fusion method selection that live-previews on hover / arrow navigation.
+ * @param {{
+ *   methods: Array<[import('../../types.js').FuseMethod, string]>,
+ *   value: import('../../types.js').FuseMethod,
+ *   onPreview: (method: import('../../types.js').FuseMethod, setLoading: (busy: boolean) => void) => void,
+ *   onCancelPreview: () => void,
+ *   onSelect: (method: import('../../types.js').FuseMethod) => void,
+ *   onOpenChange: (open: boolean) => void,
+ * }} opts
+ * @returns {HTMLDivElement}
+ */
+function buildMethodDropdown({ methods, value, onPreview, onCancelPreview, onSelect, onOpenChange }) {
+  const wrap = document.createElement('div');
+  wrap.className = 'fuse-select';
+
+  const currentLabel = methods.find(([v]) => v === value)?.[1] ?? value;
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'fuse-select-trigger';
+  trigger.setAttribute('aria-haspopup', 'listbox');
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.title = '点击展开菜单，悬停选项即可在画布实时预览';
+
+  const labelSpan = document.createElement('span');
+  labelSpan.className = 'fuse-select-label';
+  labelSpan.textContent = currentLabel;
+  const caret = document.createElement('span');
+  caret.className = 'fuse-select-caret';
+  caret.textContent = '▾';
+  trigger.append(labelSpan, caret);
+  wrap.appendChild(trigger);
+
+  /** @type {HTMLDivElement|null} */
+  let menuEl = null;
+  /** @type {HTMLButtonElement[]} */
+  let optionEls = [];
+  let highlightIdx = Math.max(
+    0,
+    methods.findIndex(([v]) => v === value)
+  );
+  /** @type {(() => void)|null} */
+  let detachListeners = null;
+
+  const setHighlight = (/** @type {number} */ idx) => {
+    highlightIdx = idx;
+    optionEls.forEach((el, i) => {
+      el.classList.toggle('active', i === idx);
+    });
+  };
+
+  const close = (/** @type {boolean} */ revert) => {
+    if (!menuEl) return;
+    detachListeners?.();
+    detachListeners = null;
+    menuEl.remove();
+    menuEl = null;
+    optionEls = [];
+    trigger.classList.remove('open');
+    trigger.setAttribute('aria-expanded', 'false');
+    if (activeCloseMenuFn === close) activeCloseMenuFn = null;
+    if (revert) onCancelPreview();
+    onOpenChange(false);
+  };
+
+  const positionMenu = () => {
+    if (!menuEl) return;
+    const rect = trigger.getBoundingClientRect();
+    const menuW = Math.max(rect.width, 176);
+    const estH = methods.length * 28 + 10;
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const top = spaceBelow >= estH ? rect.bottom + 3 : Math.max(8, rect.top - estH - 3);
+    const left = Math.max(8, Math.min(window.innerWidth - menuW - 8, rect.right - menuW));
+    menuEl.style.width = `${Math.round(menuW)}px`;
+    menuEl.style.left = `${Math.round(left)}px`;
+    menuEl.style.top = `${Math.round(top)}px`;
+  };
+
+  const triggerPreview = (/** @type {number} */ idx) => {
+    const [method] = methods[idx];
+    const optEl = optionEls[idx];
+    const statusEl = optEl?.querySelector('.fuse-select-status');
+    setHighlight(idx);
+    onPreview(method, (isBusy) => {
+      if (!menuEl) return;
+      // Clear status badges from other items so only the active hover shows loading
+      for (const el of optionEls) {
+        const s = el.querySelector('.fuse-select-status');
+        if (s && s !== statusEl) s.textContent = '';
+      }
+      if (statusEl) statusEl.textContent = isBusy ? '预览中…' : '';
+    });
+  };
+
+  const open = () => {
+    if (menuEl) {
+      close(true);
+      return;
+    }
+    closeActiveMethodMenu(true);
+
+    const menu = document.createElement('div');
+    menu.className = 'fuse-select-menu';
+    menu.setAttribute('role', 'listbox');
+    menuEl = menu;
+    optionEls = [];
+
+    methods.forEach(([val, lbl], idx) => {
+      const opt = document.createElement('button');
+      opt.type = 'button';
+      opt.className = 'fuse-select-option';
+      opt.setAttribute('role', 'option');
+      opt.setAttribute('aria-selected', val === value ? 'true' : 'false');
+      if (val === value) opt.classList.add('selected');
+
+      const check = document.createElement('span');
+      check.className = 'fuse-select-check';
+      check.textContent = val === value ? '✓' : '';
+
+      const text = document.createElement('span');
+      text.className = 'fuse-select-opt-label';
+      text.textContent = lbl;
+
+      const status = document.createElement('span');
+      status.className = 'fuse-select-status';
+
+      opt.append(check, text, status);
+      opt.addEventListener('pointerenter', () => {
+        triggerPreview(idx);
+      });
+      opt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        close(false);
+        if (val === value) {
+          onCancelPreview();
+          return;
+        }
+        onSelect(val);
+      });
+      optionEls.push(opt);
+      menu.appendChild(opt);
+    });
+
+    menu.addEventListener('pointerleave', () => {
+      const curIdx = methods.findIndex(([v]) => v === value);
+      setHighlight(curIdx);
+      for (const el of optionEls) {
+        const s = el.querySelector('.fuse-select-status');
+        if (s) s.textContent = '';
+      }
+      onCancelPreview();
+    });
+
+    document.body.appendChild(menu);
+    setHighlight(
+      Math.max(
+        0,
+        methods.findIndex(([v]) => v === value)
+      )
+    );
+    positionMenu();
+    trigger.classList.add('open');
+    trigger.setAttribute('aria-expanded', 'true');
+    activeCloseMenuFn = close;
+    onOpenChange(true);
+
+    const onOutsidePointer = (/** @type {PointerEvent} */ e) => {
+      const t = /** @type {Node|null} */ (e.target);
+      if (t && (trigger.contains(t) || menu.contains(t))) return;
+      close(true);
+    };
+    const onKey = (/** @type {KeyboardEvent} */ e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        close(true);
+        trigger.focus();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        const next = (highlightIdx + 1) % methods.length;
+        triggerPreview(next);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        const next = (highlightIdx - 1 + methods.length) % methods.length;
+        triggerPreview(next);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        const [chosen] = methods[highlightIdx];
+        close(false);
+        if (chosen === value) onCancelPreview();
+        else onSelect(chosen);
+      }
+    };
+    const onDismiss = () => close(true);
+
+    window.addEventListener('pointerdown', onOutsidePointer, true);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', onDismiss);
+    const sidebar = trigger.closest('#right-sidebar');
+    sidebar?.addEventListener('scroll', onDismiss);
+
+    detachListeners = () => {
+      window.removeEventListener('pointerdown', onOutsidePointer, true);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('resize', onDismiss);
+      sidebar?.removeEventListener('scroll', onDismiss);
+    };
+  };
+
+  trigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    open();
+  });
+  trigger.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!menuEl) open();
+    }
+  });
+
+  return wrap;
+}
+
 /**
  * Render reusable fusion parameter controls (used both for candidate preview and existing fused layers).
  * @param {{
  *   params: import('../../types.js').FuseParams,
  *   mode: 'local'|'full'|'patch',
  *   alignment?: {moved: boolean, dx: number, dy: number}|null,
+ *   onPreviewMethod?: (method: import('../../types.js').FuseMethod, setLoading: (busy: boolean) => void) => void,
+ *   onCancelMethodPreview?: () => void,
+ *   onMenuOpenChange?: (open: boolean) => void,
  *   onChange: (patch: Partial<import('../../types.js').FuseParams>, immediate: boolean) => void
  * }} opts
  * @returns {HTMLDivElement}
  */
-function buildFuseControls({ params, mode, alignment, onChange }) {
+function buildFuseControls({
+  params,
+  mode,
+  alignment,
+  onPreviewMethod,
+  onCancelMethodPreview,
+  onMenuOpenChange,
+  onChange,
+}) {
   const box = document.createElement('div');
   box.className = 'fuse-box';
 
-  // Method select
+  // Method dropdown with hover preview
   const mRow = document.createElement('div');
   mRow.className = 'form-row';
   mRow.innerHTML = '<span>融回算法</span>';
-  const mSel = document.createElement('select');
-  mSel.className = 'text-input';
-  mSel.style.width = '145px';
+  /** @type {Array<[import('../../types.js').FuseMethod, string]>} */
   const methods =
     mode === 'full'
       ? [
@@ -51,18 +302,16 @@ function buildFuseControls({ params, mode, alignment, onChange }) {
           ['multiband', 'Lab 多频段'],
           ['raw', '原始未调节'],
         ];
-  for (const [val, lbl] of methods) {
-    const o = document.createElement('option');
-    o.value = val;
-    o.textContent = lbl;
-    if (val === params.method) o.selected = true;
-    mSel.appendChild(o);
-  }
   const isRaw = params.method === 'raw';
-  mSel.addEventListener('change', () => {
-    onChange({ method: /** @type {import('../../types.js').FuseMethod} */ (mSel.value) }, true);
+  const dropdown = buildMethodDropdown({
+    methods,
+    value: params.method,
+    onPreview: (method, setLoading) => onPreviewMethod?.(method, setLoading),
+    onCancelPreview: () => onCancelMethodPreview?.(),
+    onOpenChange: (open) => onMenuOpenChange?.(open),
+    onSelect: (method) => onChange({ method }, true),
   });
-  mRow.appendChild(mSel);
+  mRow.appendChild(dropdown);
   box.appendChild(mRow);
 
   // Feather slider (0..32; 0px gives hard unfeathered cutout in 'raw' mode)
@@ -138,6 +387,7 @@ export function initVariantsPanel() {
   if (!container) return;
 
   let sliderDragging = false;
+  let menuOpen = false;
   let pendingRender = false;
 
   container.addEventListener('pointerdown', (e) => {
@@ -149,7 +399,7 @@ export function initVariantsPanel() {
   const endSliderDrag = () => {
     if (!sliderDragging) return;
     sliderDragging = false;
-    if (pendingRender) {
+    if (pendingRender && !menuOpen) {
       pendingRender = false;
       render();
     }
@@ -157,8 +407,16 @@ export function initVariantsPanel() {
   window.addEventListener('pointerup', endSliderDrag);
   window.addEventListener('pointercancel', endSliderDrag);
 
+  const handleMenuOpenChange = (/** @type {boolean} */ open) => {
+    menuOpen = open;
+    if (!open && pendingRender && !sliderDragging) {
+      pendingRender = false;
+      render();
+    }
+  };
+
   const scheduleRender = () => {
-    if (sliderDragging) {
+    if (sliderDragging || menuOpen) {
       pendingRender = true;
       return;
     }
@@ -227,6 +485,9 @@ export function initVariantsPanel() {
           params: vState.fuseParams,
           mode: vState.mode,
           alignment: vState.preview?.alignment ?? null,
+          onPreviewMethod: (method, setLoading) => previewCandidateMethod(method, setLoading),
+          onCancelMethodPreview: () => cancelCandidateMethodPreview(),
+          onMenuOpenChange: handleMenuOpenChange,
           onChange(patch, immediate) {
             variants.updateFuseParams(patch);
             if (immediate) void refreshCandidatePreview();
@@ -309,6 +570,10 @@ export function initVariantsPanel() {
       const controls = buildFuseControls({
         params: activeLayer.fuse.params,
         mode: activeLayer.fuse.mode,
+        onPreviewMethod: (method, setLoading) =>
+          previewFusedLayerMethod(activeLayer.id, method, setLoading),
+        onCancelMethodPreview: () => cancelFusedLayerMethodPreview(activeLayer.id),
+        onMenuOpenChange: handleMenuOpenChange,
         onChange(patch, immediate) {
           retuneFusedLayer(activeLayer.id, patch, immediate);
         },
@@ -345,11 +610,17 @@ export function initVariantsPanel() {
 
   render();
   let prevCandCount = variantsStore.getState().candidates.length;
+  let prevSelId = variantsStore.getState().selectedId;
   variantsStore.subscribe(
     (s) =>
       `${s.mode}:${s.candidates.length}:${s.selectedId}:${s.sourceLayerId || ''}:${s.hideSourceOnApply}:${s.fusing}:${s.comparingOriginal}:${s.preview?.backendAssetId || ''}:${s.fuseParams.method}:${s.fuseParams.align}`,
     () => {
-      const nextCount = variantsStore.getState().candidates.length;
+      const cur = variantsStore.getState();
+      const nextCount = cur.candidates.length;
+      if (nextCount !== prevCandCount || cur.selectedId !== prevSelId) {
+        closeActiveMethodMenu(true);
+      }
+      prevSelId = cur.selectedId;
       if (prevCandCount === 0 && nextCount > 0) {
         const section = container.closest('.panel-section');
         if (section) {
@@ -363,6 +634,12 @@ export function initVariantsPanel() {
       scheduleRender();
     }
   );
-  documentStore.subscribe((s) => `${s.revision}:${s.activeLayerId}:${s.mainLayerId}`, scheduleRender);
+  documentStore.subscribe(
+    (s) => `${s.revision}:${s.activeLayerId}:${s.mainLayerId}`,
+    () => {
+      closeActiveMethodMenu(true);
+      scheduleRender();
+    }
+  );
   busyStore.subscribe(() => busy.isBusy('patch-prepare'), scheduleRender);
 }

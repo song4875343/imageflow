@@ -92,7 +92,7 @@ export class TransformTool extends BaseTool {
     super({
       id: 'transform',
       cursor: 'default',
-      hintText: '拖角缩放 · Shift 等比 · 顶部手柄旋转 · Enter 确认 · Esc 取消',
+      hintText: '拖角缩放 · Shift 等比 · 顶部手柄旋转 · 方向键 1px / Shift+方向键 10px · Enter 确认 · Esc 取消',
     });
     /** @type {string|null} */
     this._layerId = null;
@@ -380,6 +380,32 @@ export class TransformTool extends BaseTool {
   pointerUp() {
     this._dragKind = null;
     this._dragStartTransform = null;
+  }
+
+  /**
+   * @param {KeyboardEvent} e
+   * @returns {boolean}
+   */
+  keyDown(e) {
+    if (!this._draftTransform || !this._layerId) return false;
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    const step = e.shiftKey ? 10 : 1;
+    let dx = 0;
+    let dy = 0;
+    if (e.key === 'ArrowLeft') dx = -step;
+    else if (e.key === 'ArrowRight') dx = step;
+    else if (e.key === 'ArrowUp') dy = -step;
+    else if (e.key === 'ArrowDown') dy = step;
+    else return false;
+
+    e.preventDefault();
+    if (this._dragKind) return true;
+    this.applyDraft({
+      ...this._draftTransform,
+      x: Math.round((this._draftTransform.x + dx) * 10) / 10,
+      y: Math.round((this._draftTransform.y + dy) * 10) / 10,
+    });
+    return true;
   }
 
   /** @param {import('../types.js').LayerTransform} next */

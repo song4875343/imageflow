@@ -11,10 +11,6 @@ import requests
 from PIL import Image
 
 try:
-    from ..fusion import _clamp_box, feather_patch
-except ImportError:
-    from core.fusion import _clamp_box, feather_patch
-try:
     from ..model_config import load_webridge_site
 except ImportError:
     from core.model_config import load_webridge_site
@@ -144,8 +140,9 @@ def _webridge_edit_patch(
     site = load_webridge_site()
     count = max(1, int(count or 1))
     if editable_box is not None:
-        x1, y1, x2, y2 = _clamp_box(editable_box, image.width, image.height)
-        # image is already the cropped local context; upload it to WebBridge.
+        # image is already the cropped local context; upload it to WebBridge and
+        # return the unpolluted generated context so downstream fuse_candidate can
+        # preserve exact raw pixels and run each fusion method cleanly once.
         generated_list = _webridge_generate(
             image,
             prompt,
@@ -155,20 +152,11 @@ def _webridge_edit_patch(
             count=count,
         )
         # 生成的局部图可能带透明背景：先合成回原裁剪区（透明处保留原图），
-        # 再 feather 拼贴，避免透明区被 RGB 转换填成黑色
+        # 避免透明区被 RGB 转换填成黑色；不做 feather_patch 以免污染原始颜色与对位外环。
         base_rgba = image.convert("RGBA")
-        composited = [
+        return [
             Image.alpha_composite(base_rgba, generated.convert("RGBA")).convert("RGB")
             for generated in generated_list
-        ]
-        return [
-            feather_patch(
-                image,
-                composed.crop((x1, y1, x2, y2)),
-                (x1, y1, x2, y2),
-                selection_mask=editable_mask
-            )
-            for composed in composited
         ]
     return _webridge_generate(
         image,

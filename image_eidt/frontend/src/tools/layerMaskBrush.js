@@ -54,13 +54,23 @@ export class LayerMaskBrushTool extends RasterBrushTool {
     this._tint = null;
     /** @type {string|null} */
     this._idleLayerId = null;
+    this._sessionActive = false;
     /** @type {(() => void)|null} */
     this._unsub = null;
+    /** @type {(() => void)|null} */
+    this._unsubOverlay = null;
   }
 
   hint() {
-    const mode = appStore.getState().maskBrushMode;
-    return `图层蒙版（当前：${mode === 'hide' ? '黑色隐藏' : '白色恢复'}）· 只隐藏不删除，红色区域为已隐藏、随时可用白色涂回 · X 切换黑白 · [ / ] 调笔宽`;
+    const { maskBrushMode: mode, maskOverlayMode: overlay } = appStore.getState();
+    const overlayText =
+      overlay === 'always' ? '常显红蒙版' : overlay === 'off' ? '纯效果' : '绘制时显红';
+    return `图层蒙版（${mode === 'hide' ? '黑色隐藏' : '白色恢复'} · ${overlayText}）· 按下看红蒙版，松开看效果 · X 切换黑白 · \\ 切换常显红 · [ / ] 调笔宽`;
+  }
+
+  _shouldShowTint() {
+    const overlay = appStore.getState().maskOverlayMode;
+    return overlay === 'always' || (overlay === 'stroke' && this._sessionActive);
   }
 
   brushSettings() {
@@ -79,21 +89,37 @@ export class LayerMaskBrushTool extends RasterBrushTool {
     this._unsub = documentStore.subscribe(
       (s) => `${s.revision}:${s.activeLayerId}`,
       () => {
-        if (!this._painting) this._showIdleTint();
+        if (!this._painting) this._syncIdleTint();
       }
     );
-    this._showIdleTint();
+    this._unsubOverlay = appStore.subscribe(
+      (s) => s.maskOverlayMode,
+      () => {
+        if (!this._painting) this._syncIdleTint();
+      }
+    );
+    this._syncIdleTint();
   }
 
   deactivate() {
     super.deactivate();
     this._unsub?.();
     this._unsub = null;
+    this._unsubOverlay?.();
+    this._unsubOverlay = null;
     this._clearIdleTint();
   }
 
   afterStroke() {
-    this._showIdleTint();
+    this._syncIdleTint();
+  }
+
+  _syncIdleTint() {
+    if (appStore.getState().maskOverlayMode === 'always') {
+      this._showIdleTint();
+    } else {
+      this._clearIdleTint();
+    }
   }
 
   _clearIdleTint() {
@@ -131,6 +157,7 @@ export class LayerMaskBrushTool extends RasterBrushTool {
    */
   beginSession(layer, asset) {
     this._idleLayerId = null;
+    this._sessionActive = true;
     this._beforeMaskId = layer.maskAssetId;
     this._layerImage = asset.image;
     this._baseMask = rasterizeMask(layer.maskAssetId, this._w, this._h);
@@ -153,7 +180,14 @@ export class LayerMaskBrushTool extends RasterBrushTool {
     mctx.clearRect(r.x, r.y, r.w, r.h);
     blitRect(mctx, this._baseMask, r);
     blitRect(mctx, this._effective, r, hide ? 'destination-out' : 'source-over');
-    drawMaskedWithTint(ctx2d(this._preview), ctx2d(this._tint), this._layerImage, this._workMask, r);
+    if (this._shouldShowTint()) {
+      drawMaskedWithTint(ctx2d(this._preview), ctx2d(this._tint), this._layerImage, this._workMask, r);
+    } else {
+      const pctx = ctx2d(this._preview);
+      pctx.clearRect(r.x, r.y, r.w, r.h);
+      blitRect(pctx, this._layerImage, r);
+      blitRect(pctx, this._workMask, r, 'destination-in');
+    }
   }
 
   /** @param {string} layerId */
@@ -165,6 +199,7 @@ export class LayerMaskBrushTool extends RasterBrushTool {
   }
 
   endSession() {
+    this._sessionActive = false;
     this._beforeMaskId = null;
     this._layerImage = null;
     this._baseMask = null;
@@ -182,6 +217,22 @@ export class LayerMaskBrushTool extends RasterBrushTool {
       const next = appStore.getState().maskBrushMode === 'hide' ? 'reveal' : 'hide';
       appStore.setState({ maskBrushMode: next, toolHint: this.hint() });
       showToast(next === 'hide' ? '图层蒙版：黑色（隐藏）' : '图层蒙版：白色（恢复）', 'info');
+      return true;
+    }
+    if (e.key === '\\' && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      const next = appStore.getState().maskOverlayMode === 'always' ? 'stroke' : 'always';
+      appStore.setState({ maskOverlayMode: next, toolHint: this.hint() });
+      if (this._painting && this._preview) {
+        this.compositeRect({ x: 0, y: 0, w: this._w, h: this._h });
+        renderer.requestRender();
+      }
+      showToast(
+        next === 'always'
+          ? '蒙版红显：常显红色覆盖（再按 \\ 切回绘制时显红）'
+          : '蒙版红显：绘制时显红，松开看实际效果',
+        'info'
+      );
       return true;
     }
     return false;

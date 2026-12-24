@@ -18,6 +18,9 @@ let brushCircle = null;
 let strokeTintOverlay = null;
 
 /** @type {((ctx: CanvasRenderingContext2D, zoom: number) => void)|null} */
+let previewOverlayDrawer = null;
+
+/** @type {((ctx: CanvasRenderingContext2D, zoom: number) => void)|null} */
 let customOverlayDrawer = null;
 
 /** @type {(() => void)|null} */
@@ -53,6 +56,12 @@ export function setStrokeTintOverlay(tint) {
 }
 
 /** @param {((ctx: CanvasRenderingContext2D, zoom: number) => void)|null} drawer */
+export function setPreviewOverlayDrawer(drawer) {
+  previewOverlayDrawer = drawer;
+  onChangeRender?.();
+}
+
+/** @param {((ctx: CanvasRenderingContext2D, zoom: number) => void)|null} drawer */
 export function setCustomOverlayDrawer(drawer) {
   customOverlayDrawer = drawer;
   onChangeRender?.();
@@ -63,6 +72,7 @@ export function clearToolOverlays() {
   lassoPath = null;
   brushCircle = null;
   strokeTintOverlay = null;
+  previewOverlayDrawer = null;
   customOverlayDrawer = null;
   onChangeRender?.();
 }
@@ -128,6 +138,10 @@ export function drawToolOverlays(ctx, zoom) {
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  if (previewOverlayDrawer) {
+    previewOverlayDrawer(ctx, zoom);
   }
 
   if (customOverlayDrawer) {

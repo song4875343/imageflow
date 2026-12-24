@@ -159,6 +159,7 @@
  * @property {BrushSettings} eraserBrush
  * @property {BrushSettings} maskBrush
  * @property {'hide'|'reveal'} maskBrushMode
+ * @property {'stroke'|'always'|'off'} maskOverlayMode
  * @property {number} perspectiveGridDivisions
  * @property {'freehand'|'polyline'|'rect'|'arrow'} annotateMode
  * @property {string} annotateColor

@@ -295,7 +295,20 @@ function renderSoftBrushOptions(container, kind) {
         toolManager.refreshHint();
       }
     );
-    container.appendChild(modeSeg);
+    const overlaySeg = makeSegmented(
+      [
+        { value: 'stroke', label: '绘制显红' },
+        { value: 'always', label: '常显红' },
+        { value: 'off', label: '无红' },
+      ],
+      s.maskOverlayMode,
+      (val) => {
+        appStore.setState({ maskOverlayMode: val });
+        toolManager.refreshHint();
+      }
+    );
+    overlaySeg.title = '蒙版红色覆盖显示（快捷键 \\ 切换常显红）';
+    container.append(modeSeg, overlaySeg);
   }
 
   const sizeSlider = makeSlider('笔宽', 4, 240, brush.size, 'px', (v) => update({ size: v }));
@@ -555,7 +568,7 @@ export function initOptionsBar() {
   sync(appStore.getState().activeToolId);
   appStore.subscribe((s) => s.activeToolId, sync);
   appStore.subscribe(
-    (s) => `${s.lassoMode}:${s.maskBrushMode}`,
+    (s) => `${s.lassoMode}:${s.maskBrushMode}:${s.maskOverlayMode}`,
     () => sync(appStore.getState().activeToolId)
   );
 }

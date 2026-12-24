@@ -3,9 +3,9 @@
 from PIL import Image
 
 try:
-    from ..fusion import _clamp_box, feather_patch
+    from ..fusion import _clamp_box
 except ImportError:
-    from core.fusion import _clamp_box, feather_patch
+    from core.fusion import _clamp_box
 try:
     from ..model_config import get_model_config
 except ImportError:
@@ -48,10 +48,17 @@ def edit_patch_legacy(
             cancel_check=cancel_check,
             count=count,
         )
-        return [
-            feather_patch(image, cleaned_image, (x1, y1, x2, y2))
-            for cleaned_image in cleaned
-        ]
+        base_rgb = image.convert("RGB")
+        target_size = (x2 - x1, y2 - y1)
+        pasted = []
+        for cleaned_image in cleaned:
+            patch_rgb = cleaned_image.convert("RGB")
+            if patch_rgb.size != target_size:
+                patch_rgb = patch_rgb.resize(target_size, Image.Resampling.LANCZOS)
+            canvas = base_rgb.copy()
+            canvas.paste(patch_rgb, (x1, y1))
+            pasted.append(canvas)
+        return pasted
     source = image_file(image.convert("RGB"), "region.png")
     image_bytes = source.getvalue()
     source.close()
