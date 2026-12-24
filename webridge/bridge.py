@@ -891,16 +891,201 @@ def _install_download_capture(session):
 
 
 def _click_image_download(session, src):
-    # 以生成图 img 为锚向祖先容器逐层找“下载”按钮，扩图片时按钮在卡片右上角的操作区
-    code = """(() => {
-      const img = Array.from(document.querySelectorAll('main img')).find(i => (i.src || '') === __SRC__);
+    # 通用语义 + 空间邻近定位下载操作，避免绑定具体站点的 class/菜单 DOM 结构：
+    # 1. 在目标图片容器（遇到多个大图即止）及几何覆盖/紧邻区域找直达“下载”按钮
+    # 2. 找不到则找“更多/菜单”按钮（aria-haspopup=menu / more_horiz / 更多等），点开后在
+    #    新出现的可见浮层菜单（可能渲染在图片子树外）里找“下载”项
+    # 3. 仍无果则尝试点击图片打开灯箱预览，在预览层里重复上述两步，失败则按 Escape 关闭
+    code = """(async () => {
+      const norm = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      const isVisible = (el) => {
+        if (!el || !el.getBoundingClientRect) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return false;
+        const cs = getComputedStyle(el);
+        return cs.display !== 'none' && cs.visibility !== 'hidden' && !el.disabled && el.getAttribute('aria-disabled') !== 'true';
+      };
+      const labelOf = (el) => {
+        const parts = [
+          el.getAttribute && el.getAttribute('aria-label'),
+          el.getAttribute && el.getAttribute('title'),
+          el.getAttribute && el.getAttribute('data-tooltip'),
+          el.getAttribute && el.getAttribute('data-testid'),
+          el.innerText,
+        ];
+        return norm(parts.filter(Boolean).join(' | '));
+      };
+      const iconsOf = (el) => {
+        if (!el || !el.querySelectorAll) return '';
+        const vals = [];
+        for (const ic of el.querySelectorAll('mat-icon, [class*="icon"], [class*="symbol"]')) {
+          const fi = ic.getAttribute('fonticon') || ic.getAttribute('data-mat-icon-name') || ic.getAttribute('aria-label') || '';
+          if (fi) vals.push(fi);
+          const txt = norm(ic.textContent);
+          if (txt && txt.length <= 32) vals.push(txt);
+        }
+        return vals.join(' | ');
+      };
+      const isDownload = (el) => {
+        if (el.tagName === 'A' && el.hasAttribute('download')) return true;
+        const meta = labelOf(el) + ' | ' + iconsOf(el);
+        return /\\bdownload\\b|file_download|cloud_download|download_for_offline|下载|保存图片|save\\s*image/i.test(meta);
+      };
+      const isMoreMenu = (el) => {
+        const popup = (el.getAttribute && el.getAttribute('aria-haspopup')) || '';
+        const label = labelOf(el);
+        const icons = iconsOf(el);
+        const hasMenuHint = popup === 'menu' || popup === 'true';
+        const hasDotsIcon = /more_horiz|more_vert|ellipsis|overflow|dots/i.test(icons);
+        const hasMoreText = /\\bmore\\b|\\boptions?\\b|\\bactions?\\b|更多|选项/i.test(label);
+        if (!hasMenuHint && !hasDotsIcon && !hasMoreText) return false;
+        // 排除明显是其他动作的按钮
+        if (/^(edit|编辑|share|分享|copy|复制|delete|删除|like|dislike|animate|制作动画)\\b/i.test(label)) return false;
+        return true;
+      };
+      const isLargeImg = (i) => {
+        const r = i.getBoundingClientRect();
+        return Math.max(i.naturalWidth || 0, r.width) >= 200 || Math.max(i.naturalHeight || 0, r.height) >= 200;
+      };
+      const clickables = 'button, a, [role="button"], [role="menuitem"]';
+      const nearImage = (el, imgRect, pad = 28) => {
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return false;
+        return !(r.right < imgRect.left - pad || r.left > imgRect.right + pad || r.bottom < imgRect.top - pad || r.top > imgRect.bottom + pad);
+      };
+      const isFullCoverBtn = (el, imgRect) => {
+        const r = el.getBoundingClientRect();
+        const imgArea = Math.max(1, imgRect.width * imgRect.height);
+        return (r.width * r.height) > imgArea * 0.5;
+      };
+      const scoreBtn = (el, imgRect) => {
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        let s = 0;
+        if (cx >= imgRect.left && cx <= imgRect.right && cy >= imgRect.top && cy <= imgRect.bottom) s += 50;
+        // 倾向右上角/右下角的小图标按钮
+        const distRight = Math.abs(imgRect.right - r.right);
+        const distTop = Math.abs(r.top - imgRect.top);
+        s -= (distRight + distTop) * 0.05;
+        if (el.getAttribute('aria-haspopup') === 'menu') s += 40;
+        if (/more_horiz|more_vert|ellipsis|overflow|dots/i.test(iconsOf(el))) s += 30;
+        if (/\\bmore\\b|\\boptions?\\b|更多|选项/i.test(labelOf(el))) s += 20;
+        return s;
+      };
+      const collectCandidates = (img) => {
+        const imgRect = img.getBoundingClientRect();
+        const seen = new Set();
+        const out = [];
+        const add = (el) => {
+          if (!el || seen.has(el) || !isVisible(el)) return;
+          if (isFullCoverBtn(el, imgRect)) return;
+          seen.add(el);
+          out.push(el);
+        };
+        // DOM 祖先逐层收集，但遇到包含多张大图的容器即停止，防止误点上一轮的按钮
+        let node = img;
+        for (let d = 0; node && node !== document.body && d < 8; d++, node = node.parentElement) {
+          const largeCount = Array.from(node.querySelectorAll('img')).filter(isLargeImg).length;
+          if (largeCount > 1) break;
+          node.querySelectorAll(clickables).forEach(add);
+        }
+        // 空间邻近兜底：若工具条通过 portal 挂在图片 DOM 子树之外
+        document.querySelectorAll(clickables).forEach(el => {
+          if (nearImage(el, imgRect)) add(el);
+        });
+        return { imgRect, items: out };
+      };
+      const hoverReveal = (img) => {
+        let node = img;
+        for (let d = 0; node && node !== document.body && d < 4; d++, node = node.parentElement) {
+          for (const ev of ['pointerenter', 'mouseenter', 'mouseover', 'mousemove']) {
+            try { node.dispatchEvent(new MouseEvent(ev, { bubbles: true, cancelable: true })); } catch (_) {}
+          }
+        }
+      };
+      const overlaySelector = '[role="menu"], [role="listbox"], [role="dialog"], .mat-mdc-menu-panel, .cdk-overlay-pane, [popover]';
+      const visibleOverlays = () => Array.from(document.querySelectorAll(overlaySelector)).filter(isVisible);
+      const closeOverlay = async () => {
+        const bd = document.querySelector('.cdk-overlay-backdrop');
+        if (bd && isVisible(bd)) { bd.click(); await sleep(150); return; }
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        await sleep(150);
+      };
+      const tryDirectOrMenu = async (scopeItems, imgRect, prefix) => {
+        // 1) 直达下载按钮
+        const direct = scopeItems.filter(isDownload).sort((a, b) => scoreBtn(b, imgRect) - scoreBtn(a, imgRect));
+        if (direct.length) {
+          direct[0].click();
+          return { clicked: true, via: prefix + 'direct', label: labelOf(direct[0]).slice(0, 60) };
+        }
+        // 2) “更多/菜单”按钮 -> 新出现的浮层菜单 -> 下载项
+        const menus = scopeItems.filter(isMoreMenu).sort((a, b) => scoreBtn(b, imgRect) - scoreBtn(a, imgRect));
+        for (const trigger of menus.slice(0, 3)) {
+          const before = new Set(visibleOverlays());
+          trigger.click();
+          let dlItem = null;
+          for (let i = 0; i < 16; i++) {
+            await sleep(100);
+            const fresh = visibleOverlays().filter(o => !before.has(o));
+            for (const panel of fresh) {
+              const found = Array.from(panel.querySelectorAll(clickables)).find(el => isVisible(el) && isDownload(el));
+              if (found) { dlItem = found; break; }
+            }
+            if (dlItem) break;
+          }
+          if (dlItem) {
+            dlItem.click();
+            return {
+              clicked: true,
+              via: prefix + 'menu',
+              trigger: labelOf(trigger).slice(0, 40) || iconsOf(trigger).slice(0, 40),
+              label: labelOf(dlItem).slice(0, 60),
+            };
+          }
+          // 菜单里没找到下载项，收起菜单再试下一个候选
+          if (visibleOverlays().some(o => !before.has(o))) await closeOverlay();
+        }
+        return null;
+      };
+
+      const targetSrc = __SRC__;
+      const img = Array.from(document.querySelectorAll('main img')).find(i => (i.src || '') === targetSrc)
+        || Array.from(document.querySelectorAll('img')).find(i => (i.src || '') === targetSrc);
       if (!img) return JSON.stringify({ err: 'img gone' });
-      let card = img;
-      for (let depth = 0; card && card !== document.body && depth < 8; depth++, card = card.parentElement) {
-        const btn = Array.from(card.querySelectorAll('button')).find(b => /download|下载/i.test((b.getAttribute('aria-label') || '') + '|' + (b.getAttribute('title') || '') + '|' + (b.getAttribute('data-tooltip') || '') + '|' + (b.innerText || '')));
-        if (btn) { btn.click(); return JSON.stringify({ clicked: true, label: (btn.getAttribute('aria-label') || btn.innerText || '').slice(0, 40) }); }
+
+      const initRect = img.getBoundingClientRect();
+      if (initRect.bottom < 0 || initRect.top > window.innerHeight) {
+        try { img.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch (_) {}
+        await sleep(150);
       }
-      return JSON.stringify({ err: 'no download button' });
+      hoverReveal(img);
+      await sleep(120);
+
+      const { imgRect, items } = collectCandidates(img);
+      const hit = await tryDirectOrMenu(items, imgRect, '');
+      if (hit) return JSON.stringify(hit);
+
+      // 3) 兜底：若卡片上既无下载按钮也无菜单按钮，尝试点开图片查看器/灯箱后再找
+      const coverBtn = Array.from((img.parentElement || document).querySelectorAll('button, [role="button"]'))
+        .find(b => isVisible(b) && isFullCoverBtn(b, imgRect));
+      const beforeDialogs = new Set(visibleOverlays());
+      (coverBtn || img).click();
+      let dialog = null;
+      for (let i = 0; i < 15; i++) {
+        await sleep(100);
+        const fresh = visibleOverlays().filter(o => !beforeDialogs.has(o));
+        if (fresh.length) { dialog = fresh[fresh.length - 1]; break; }
+      }
+      if (dialog) {
+        const dRect = dialog.getBoundingClientRect();
+        const dItems = Array.from(dialog.querySelectorAll(clickables)).filter(isVisible);
+        const dHit = await tryDirectOrMenu(dItems, dRect, 'lightbox-');
+        if (dHit) return JSON.stringify(dHit);
+        await closeOverlay();
+      }
+      return JSON.stringify({ err: 'no download button', checked: items.length });
     })()"""
     return evaluate(code.replace("__SRC__", json.dumps(src)), session)
 
@@ -939,6 +1124,10 @@ def _suppress_native_download(session):
         if "result" in data or r.get("ok"):
             print(f"[download] 已静默拦截浏览器原生下载弹窗：{method}")
             return True
+    print(
+        "[download] 当前 WebBridge 扩展不支持屏蔽浏览器原生下载，将靠页面钩子捕获 URL（可能同时落盘到默认下载目录）",
+        flush=True,
+    )
     return False
 
 
